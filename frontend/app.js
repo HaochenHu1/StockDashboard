@@ -990,6 +990,9 @@ function showTab(tab) {
   for (const b of $$("#tabs button")) b.classList.toggle("active", b.dataset.tab === tab);
   for (const v of $$(".view")) v.hidden = v.id !== `view-${tab}`;
   localStorage.setItem("tab", tab);
+  document.body.classList.toggle("tab-heatmap", tab === "heatmap");   // full-screen heatmap, status panel hidden
+  // the status panel at the top is shown only on these tabs
+  document.body.classList.toggle("no-status", !["stocks", "analysis"].includes(tab));
   if (tab === "market") { localStorage.setItem("mktSeen", String(Date.now() / 1000)); S.badge = 0; updateBadge(); }
   // the heatmap widget lives only while its tab is shown: mounted on show, emptied on leave
   if (tab === "heatmap") { if (!$("#heatmapHost").firstChild) mountHeatmap($("#heatmapHost")); } else unmountHeatmap();

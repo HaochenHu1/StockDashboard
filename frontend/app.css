@@ -528,11 +528,12 @@ table.grid td.wrap { white-space: normal; min-width: 220px; line-height: 1.5; }
 .src-list .muted { margin-left: 8px; font-size: 12px; }
 
 /* ── 市场热力图 ── */
-.heat-head { display: flex; align-items: flex-end; justify-content: space-between; gap: 16px; margin: 0 4px 12px; flex-wrap: wrap; }
-.heat-head h2 { font-size: clamp(20px, 3.4vw, 26px); font-weight: 700; letter-spacing: -0.02em; line-height: 1.25; }
-.heat-head .sub { font-size: 13px; color: var(--text-3); margin-top: 2px; }
 a.btn { text-decoration: none; }
 .heat-box { height: max(600px, calc(100vh - var(--nav-h) - 28px)); min-height: 600px; padding: 0; }
+/* heatmap tab: no status panel, edge-to-edge, fills the viewport below the tab bar */
+body.no-status #status { display: none; }
+body.tab-heatmap main.wrap { max-width: none; padding: 0; }
+body.tab-heatmap .heat-box { height: calc(100vh - var(--nav-h, 54px)); min-height: 0; border-radius: 0; box-shadow: none; }
 .heat-box .tradingview-widget-copyright { font-size: 12px; line-height: 32px; height: 32px; text-align: right; padding: 0 16px; color: var(--text-3); }
 .heat-box .tradingview-widget-copyright a { color: var(--accent-link); text-decoration: none; }
 
