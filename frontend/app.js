@@ -1,6 +1,7 @@
 // 行情监控台 — frontend. No build step; talks only to the local backend (never to OpenD).
 import { initAnalysis, onAnalysisProgress, setAnalysisSettings } from "./analysis.js";
 import { mountHeatmap, unmountHeatmap } from "./heatmap.js";
+import { initPaper, onPaperHide, onPaperMessage, onPaperShow, setPaperState } from "./paper.js";
 // ─────────────────────────────────────────────────────────────── helpers
 const $ = (s, el = document) => el.querySelector(s);
 const $$ = (s, el = document) => [...el.querySelectorAll(s)];
@@ -992,9 +993,12 @@ function showTab(tab) {
   if (tab === "market") { localStorage.setItem("mktSeen", String(Date.now() / 1000)); S.badge = 0; updateBadge(); }
   // the heatmap widget lives only while its tab is shown: mounted on show, emptied on leave
   if (tab === "heatmap") { if (!$("#heatmapHost").firstChild) mountHeatmap($("#heatmapHost")); } else unmountHeatmap();
+  // Paper Trading: display only (the engine runs in the backend); load chart / history while shown
+  if (tab === "paper") onPaperShow(); else onPaperHide();
 }
 $("#tabs").addEventListener("click", (e) => { const b = e.target.closest("button[data-tab]"); if (b) showTab(b.dataset.tab); });
 initAnalysis({ api, toast });
+initPaper({ api, toast, openSheet, closeSheet });
 let wantTab = localStorage.getItem("tab") || "stocks";   // a hidden tab (个股分析 while off) falls back to 股票
 showTab(wantTab);
 
@@ -1326,6 +1330,8 @@ async function boot() {
   S.news = { events: (st.news && st.news.events) || [], earnings: (st.news && st.news.earnings) || [],
     settings: st.news && st.news.settings };
   setAnalysisSettings(st.analysis);
+  setPaperState(st.paper);
+  if (localStorage.getItem("tab") === "paper") onPaperShow();
   const anOn = !!(st.analysis && st.analysis.enabled);
   $('#tabs button[data-tab="analysis"]').hidden = !anOn;
   if (anOn && wantTab === "analysis") showTab("analysis");
@@ -1371,6 +1377,8 @@ function handle(m) {
     case "earnings": scheduleNews(); break;
     case "news_settings": S.news.settings = d; renderNews(); break;
     case "analysis_progress": onAnalysisProgress(d); break;
+    case "paper": case "paper_bar": case "paper_event": case "paper_backtest": case "paper_chart_reset":
+      onPaperMessage(m.type, d); break;
     case "book": S.details[d.code] = { ...(S.details[d.code] || {}), book: d }; renderDetail(d.code); break;
     case "ticks": S.details[d.code] = { ...(S.details[d.code] || {}), ticks: d.ticks }; renderDetail(d.code); break;
     default: break;

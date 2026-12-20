@@ -172,3 +172,16 @@ class OpenDClient:
 
     async def position_list(self, priority: int = Priority.NORMAL, **kw: Any) -> list[dict]:
         return await self._call("position_list_query", priority, self.gw.position_list_query, **kw)
+
+    async def accinfo(self, priority: int = Priority.NORMAL, **kw: Any) -> dict:
+        return await self._call("accinfo_query", priority, self.gw.accinfo_query, **kw)
+
+    # Paper Trading tab ---------------------------------------------------------
+    async def history_kline(self, code: str, start: str | None, end: str | None, ktype: str = "K_3M",
+                            max_count: int = 1000, page_req_key: Any = None,
+                            priority: int = Priority.BACKGROUND) -> tuple[list[dict], Any]:
+        return await self._call("request_history_kline", priority, self.gw.request_history_kline, code, start, end,
+                                ktype, max_count, page_req_key)
+
+    async def trading_days(self, start: str, end: str, priority: int = Priority.NORMAL) -> list[dict]:
+        return await self._call("request_trading_days", priority, self.gw.request_trading_days, start, end)

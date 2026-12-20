@@ -6,6 +6,7 @@ websockets>=12
 ruamel.yaml>=0.18           # round-trip YAML: keeps comments in config.yaml when the UI saves changes
 httpx>=0.27                 # news sources: moomoo news search endpoint, SEC EDGAR
 anthropic>=2.8              # optional Layer 2 news classifier (only used when switched on)
+openpyxl>=3.1               # Paper Trading: Excel export of the trade history
 
 # Tests
 pytest>=8

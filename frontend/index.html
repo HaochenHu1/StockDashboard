@@ -24,6 +24,7 @@
       <button data-tab="heatmap" role="tab">市场热力图</button>
       <button data-tab="alerts" role="tab">提醒</button>
       <button data-tab="trading" role="tab">自动交易</button>
+      <button data-tab="paper" role="tab">Paper Trading</button>
     </nav>
     <div class="nav-right">
       <button class="icon-btn nav-ic" id="btnSettings" title="设置：资讯来源、SEC 邮箱、关键词、智能分类" aria-label="设置">
@@ -259,6 +260,80 @@
     <div class="block">
       <div class="sec-head"><div><h2>订单日志</h2><div class="sub" id="logPath">下单、改单、撤单与成交回报全部写入本地日志文件</div></div></div>
       <div class="panel"><div class="log-list" id="logList"></div></div>
+    </div>
+  </section>
+
+  <!-- paper trading: XSP 0DTE, EMA9 / VWAP crossover on SPY 3-minute candles (engine runs in the backend) -->
+  <section class="view" id="view-paper" hidden>
+    <div class="block">
+      <div class="sec-head">
+        <div><h2>Paper Trading · XSP 0DTE</h2><div class="sub" id="ppSub">信号：SPY 3 分钟K线 EMA9 与 VWAP 交叉（仅已收盘K线）· 交易：XSP 当日到期期权 · 时间均为芝加哥时间（CT）</div></div>
+        <div class="ctrls pp-acts">
+          <button class="btn primary" id="ppStart">Start Trading</button>
+          <button class="btn" id="ppPause">Pause Trading</button>
+          <button class="btn" id="ppClose">Close Position</button>
+          <button class="btn-stop" id="ppStop">Emergency Stop</button>
+          <button class="btn" id="ppSettings">Settings</button>
+        </div>
+      </div>
+      <div class="sec-label">Account Overview</div>
+      <div class="panel">
+        <div class="pp-kpis" id="ppKpis"></div>
+        <div id="ppWarn"></div>
+      </div>
+    </div>
+
+    <div class="block">
+      <div class="sec-head">
+        <div><h2>Live Chart</h2><div class="sub" id="ppChartSub">SPY 3 分钟蜡烛图 · VWAP（黄）· EMA9（蓝）· 成交量 · 行情来自 OpenD 推送 · 滚轮缩放、拖动平移</div></div>
+        <div class="seg small" id="ppDays" role="group" aria-label="回看天数">
+          <button data-days="1">1 天</button><button data-days="3">3 天</button><button data-days="5" class="active">5 天</button><button data-days="10">10 天</button><button data-days="20">20 天</button></div>
+      </div>
+      <div class="panel pp-chart-wrap"><div class="pp-legend" id="ppLegend"></div><div id="ppChart" class="pp-chart"></div></div>
+    </div>
+
+    <div class="block twocol">
+      <div><div class="sec-label">Signal Monitor</div><div class="panel" id="ppSignal"></div></div>
+      <div><div class="sec-label">Current Position</div><div class="panel" id="ppPos"></div></div>
+    </div>
+
+    <div class="block">
+      <div class="sec-head">
+        <div><h2>Trade History</h2><div class="sub">实际成交价（不假设以 ±20% 成交）· 永久保存在本地数据库</div></div>
+        <div class="ctrls"><a class="btn small" href="/api/paper/export.xlsx" download>导出 Excel</a><a class="btn small" href="/api/paper/export.csv" download>导出 CSV</a></div>
+      </div>
+      <div class="panel scroll-x"><table class="grid" id="ppTrades">
+        <thead><tr><th>入场时间</th><th>出场时间</th><th>方向</th><th>合约</th><th class="r">入场价</th><th class="r">出场价</th>
+          <th class="r">盈亏（美元）</th><th class="r">收益率</th><th class="r">持仓时长</th><th>平仓原因</th><th>执行方式</th><th>状态</th></tr></thead>
+        <tbody></tbody>
+      </table></div>
+    </div>
+
+    <div class="block">
+      <div class="sec-head"><div><h2>Performance Analytics</h2><div class="sub" id="ppPerfSub">已平仓的策略交易（当前执行方式）</div></div>
+        <div class="seg small" id="ppPerfMode"><button data-pm="current" class="active">当前执行方式</button><button data-pm="all">全部</button></div></div>
+      <div class="panel"><div class="pp-kpis" id="ppPerfKpis"></div></div>
+      <div class="twocol" style="margin-top:14px">
+        <div><div class="sec-label">Equity Curve（累计盈亏，美元）</div><div class="panel"><div id="ppEquity" class="pp-equity"></div></div></div>
+        <div>
+          <div class="sec-label">Call vs Put</div><div class="panel scroll-x" id="ppSides"></div>
+          <div class="sec-label" style="margin-top:14px">不同交易时段（按入场时间，CT）</div><div class="panel scroll-x" id="ppBuckets"></div>
+        </div>
+      </div>
+    </div>
+
+    <div class="block">
+      <div class="sec-head">
+        <div><h2>Backtesting</h2><div class="sub">SPY 方向信号回测（OpenD 历史 3 分钟K线）+ XSP 录制盘口回放；两者分开标注，SPY 收益不等于期权收益</div></div>
+        <div class="ctrls"><label>交易日 <input class="input small num-in" type="number" id="ppBtDays" min="5" max="390" value="390"></label>
+          <button class="btn primary small" id="ppBtRun">运行回测</button></div>
+      </div>
+      <div id="ppBt"></div>
+    </div>
+
+    <div class="block">
+      <div class="sec-head"><div><h2>引擎日志</h2><div class="sub">信号、下单、成交、撤单、平仓与风控事件</div></div></div>
+      <div class="panel"><div class="log-list" id="ppLog"></div></div>
     </div>
   </section>
 </main>

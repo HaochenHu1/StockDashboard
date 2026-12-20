@@ -49,6 +49,11 @@ DEFAULTS: dict[str, Any] = {
         "get_research_analyst_consensus": {"max_calls": 10, "window_sec": 30},
         "get_financials_earnings_price_move": {"max_calls": 10, "window_sec": 30},
         "get_option_volatility": {"max_calls": 10, "window_sec": 30},
+        # Paper Trading tab
+        "request_history_kline": {"max_calls": 60, "window_sec": 30},
+        "request_trading_days": {"max_calls": 30, "window_sec": 30},
+        "accinfo_query": {"max_calls": 10, "window_sec": 30},
+        "position_list_query": {"max_calls": 10, "window_sec": 30},
     },
     "quota": {"min_subscription_hold_sec": 60},
     "stocks": {"subscribe_session": "ALL", "snapshot_refresh_sec": 5, "watchlist": []},
@@ -62,7 +67,21 @@ DEFAULTS: dict[str, Any] = {
                    "mid_offset": 0.0, "entry_timeout_sec": 60, "exit_reprice_sec": 20},
         "real_acc_id": None,
     },
-    "mock": {"kline_5m_seconds": 300, "combo_supported": True},
+    "mock": {"kline_5m_seconds": 300, "kline_3m_seconds": 180, "combo_supported": True},
+    "paper_trading": {
+        "execution": "official",            # official = moomoo paper account (TrdEnv.SIMULATE); local = local fills
+        "signal_code": "US.SPY", "option_underlying": "US..XSP",
+        "select_mode": "ATM",               # ATM | ITM1 | OTM1 | OTM2 | DELTA | PREMIUM
+        "target_delta": 0.50, "target_premium": 1.00, "max_spread_pct": 10.0,
+        "take_profit_pct": 20.0, "stop_loss_pct": 20.0,
+        "ema_exit": False,                  # original video exit (EMA9 crosses back over VWAP); off by default
+        "trailing_stop": {"enabled": False, "activate_pct": 10.0, "trail_pct": 5.0},
+        "monitor_start_ct": "08:30", "entry_cutoff_ct": "14:50", "force_close_ct": "14:55",
+        "entry_timeout_sec": 15, "exit_reprice_sec": 3,
+        "local_sim": {"slippage_ticks": 1, "commission_per_contract": 0.65, "starting_cash": 100000.0},
+        "record_quotes": {"enabled": True, "interval_sec": 10, "strikes_each_side": 8},
+        "warmup_days": 10, "chart_days": 5, "backtest_days": 390, "xsp_per_spy": 1.0014,
+    },
     "market": {"plate_set": "INDUSTRY", "benchmarks": ["US.SPY", "US.QQQ", "US.TQQQ", "US.DIA", "US.SOXX"],
                "min_market_cap_usd": 2e9, "min_dollar_volume_usd": 2e7, "refresh_sec": 60,
                "capital_flow_refresh_sec": 300, "capital_flow_calls_per_cycle": 200,

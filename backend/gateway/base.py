@@ -174,7 +174,20 @@ class Gateway(ABC):
     @abstractmethod
     async def deal_list_query(self, *, env: str, acc_id: int) -> list[dict]: ...
     @abstractmethod
-    async def position_list_query(self, *, env: str, acc_id: int) -> list[dict]: ...
+    async def position_list_query(self, *, env: str, acc_id: int, refresh: bool = False) -> list[dict]: ...
+
+    # Paper Trading tab (SDK 10.12.7208, verified against live OpenD 2026-12-17)
+    async def request_history_kline(self, code: str, start: str | None, end: str | None, ktype: str,
+                                    max_count: int, page_req_key: Any = None) -> tuple[list[dict], Any]:
+        """Unadjusted (AuType.NONE) regular-session candles. Returns (rows, next page key or None)."""
+        raise OpenDError("not supported", "request_history_kline")
+
+    async def request_trading_days(self, start: str, end: str) -> list[dict]:
+        """US trading days: [{'time': 'YYYY-MM-DD', 'trade_date_type': 'WHOLE' | 'MORNING' | 'AFTERNOON'}]."""
+        raise OpenDError("not supported", "request_trading_days")
+
+    async def accinfo_query(self, *, env: str, acc_id: int, refresh: bool = False) -> dict:
+        raise OpenDError("not supported", "accinfo_query")
 
     # market overview / news (verified against OpenD 10.12.7208)
     async def get_plate_list(self, plate_class: str) -> list[dict]:

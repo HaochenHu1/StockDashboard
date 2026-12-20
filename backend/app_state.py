@@ -14,6 +14,7 @@ from .opend_client import OpenDClient
 from .ratelimit import SlidingWindowLimiter
 from .market.service import MarketService
 from .news.service import NewsService
+from .paper.engine import PaperTradingService
 from .services.alerts_service import AlertService
 from .services.hub import Hub
 from .services.market import MarketStore, from_quote_push
@@ -58,6 +59,7 @@ class AppState:
         self.market = MarketService(self, self.data_dir / "cache")
         self.news = NewsService(self, self.data_dir)
         self.analysis = StockAnalysisService(self, self.data_dir)
+        self.paper = PaperTradingService(self, self.data_dir)
         self.stocks.extra_codes = lambda: self.options.watched_codes() | {
             c for c in self.alerts.watched_codes() if not is_option_code(c)}
         self.options.extra_codes = lambda: {
@@ -70,13 +72,13 @@ class AppState:
         await self.hub.start()
         await self.gw.start(self.on_event)
         for svc in (self.stocks, self.options, self.alerts, self.trading, self.status, self.market, self.news,
-                    self.analysis):
+                    self.analysis, self.paper):
             await svc.start()
         log.info("backend started (%s mode)", "mock" if self.mock else "OpenD")
 
     async def stop(self) -> None:
         log.info("shutting down: releasing subscriptions and closing OpenD contexts")
-        for svc in (self.analysis, self.news, self.market, self.status, self.alerts, self.trading, self.options,
+        for svc in (self.paper, self.analysis, self.news, self.market, self.status, self.alerts, self.trading, self.options,
                     self.stocks):
             try:
                 await svc.stop()
@@ -98,14 +100,17 @@ class AppState:
                     self.store.update(r.get("code"), from_quote_push(r))
             elif kind == "kline":
                 self.store.add_candles(payload or [])
+                self.paper.on_kline(payload or [])
             elif kind == "ticker":
                 self.store.add_ticks(payload or [])
             elif kind == "orderbook":
                 self.store.set_book(payload or {})
+                self.paper.on_book((payload or {}).get("code"), payload or {})
             elif kind == "sysnotify":
                 self.status.on_sysnotify(payload)
             elif kind == "order":
                 self.trading.on_order_push(payload)
+                self.paper.on_order_push(payload)
             elif kind == "deal":
                 self.trading.on_deal_push(payload)
             elif kind == "quote_connected":
@@ -160,4 +165,5 @@ class AppState:
             "news": {"settings": self.news.settings(), "earnings": self.news.earnings,
                      "events": self.news.query(levels=["高", "中"], limit=150)},
             "analysis": self.analysis.settings(),
+            "paper": self.paper.view(),
         }

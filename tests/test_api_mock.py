@@ -210,7 +210,8 @@ def test_market_page_mock(client):
     bad = client.put("/api/market/benchmarks", json={"codes": ["US..IXIC"]}, headers=H)
     assert bad.status_code == 400 and "ETF" in bad.json()["detail"]
     # the page never subscribes
-    assert client.get("/api/state").json()["status"]["quota"]["stock_used"] == 2   # only the QQQ watchlist subs
+    # only the QQQ watchlist subs (2) + the Paper Trading engine's SPY K_3M (1)
+    assert client.get("/api/state").json()["status"]["quota"]["stock_used"] == 3
 
 
 def test_news_mock_and_rules(client):

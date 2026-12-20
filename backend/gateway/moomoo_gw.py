@@ -17,10 +17,10 @@ import logging
 from concurrent.futures import ThreadPoolExecutor
 from typing import Any, Callable
 
-from moomoo import (RET_OK, ComboLeg, CurKlineHandlerBase, KLType, Market, ModifyOrderOp, NewsSubType,
+from moomoo import (RET_OK, AuType, ComboLeg, CurKlineHandlerBase, KLType, Market, ModifyOrderOp, NewsSubType,
                     OpenQuoteContext, OpenSecTradeContext, OrderBookHandlerBase, OrderType, PeriodType, Plate,
                     SecurityFirm, Session,
-                    StockQuoteHandlerBase, SubType, SysNotifyHandlerBase, TickerHandlerBase, TimeInForce,
+                    StockQuoteHandlerBase, SubType, SysNotifyHandlerBase, TickerHandlerBase, TimeInForce, TradeDateMarket,
                     TradeDealHandlerBase, TradeOrderHandlerBase, TrdEnv, TrdMarket, TrdSide, UserInfoField)
 from moomoo.common.constant import ContextStatus, StrategyLegAction
 from moomoo.quote.quote_query import OptionStrategyLeg
@@ -41,7 +41,11 @@ def norm_book(d: Any) -> dict:
             except (IndexError, TypeError):
                 continue
         return out
-    return {"code": d.get("code"), "bids": side(d.get("Bid")), "asks": side(d.get("Ask"))}
+    # svr_recv_time_bid / _ask: per-side OpenD source times (SDK OrderBook; may be "" when not provided).
+    # Extra keys only - existing consumers read code / bids / asks.
+    return {"code": d.get("code"), "bids": side(d.get("Bid")), "asks": side(d.get("Ask")),
+            "svr_recv_time_bid": clean(d.get("svr_recv_time_bid")),
+            "svr_recv_time_ask": clean(d.get("svr_recv_time_ask"))}
 
 
 class _QuoteCtx(OpenQuoteContext):
@@ -395,5 +399,30 @@ class MoomooGateway(Gateway):
     async def deal_list_query(self, *, env: str, acc_id: int) -> list[dict]:
         return df_records(await self._t_call("deal_list_query", trd_env=getattr(TrdEnv, env), acc_id=acc_id))
 
-    async def position_list_query(self, *, env: str, acc_id: int) -> list[dict]:
-        return df_records(await self._t_call("position_list_query", trd_env=getattr(TrdEnv, env), acc_id=acc_id))
+    async def position_list_query(self, *, env: str, acc_id: int, refresh: bool = False) -> list[dict]:
+        # STOCK_AND_OPTION paper accounts must pass refresh_cache=True, otherwise stale cached data comes back
+        return df_records(await self._t_call("position_list_query", trd_env=getattr(TrdEnv, env), acc_id=acc_id,
+                                             refresh_cache=refresh))
+
+    async def accinfo_query(self, *, env: str, acc_id: int, refresh: bool = False) -> dict:
+        rows = df_records(await self._t_call("accinfo_query", trd_env=getattr(TrdEnv, env), acc_id=acc_id,
+                                             refresh_cache=refresh))
+        return rows[0] if rows else {}
+
+    # ------------------------------------------------------ Paper Trading tab
+    async def request_history_kline(self, code: str, start: str | None, end: str | None, ktype: str,
+                                    max_count: int, page_req_key: Any = None) -> tuple[list[dict], Any]:
+        ctx = self._q
+        if ctx is None or ctx.status != ContextStatus.READY:
+            raise NotConnectedError("request_history_kline")
+        loop = asyncio.get_running_loop()
+        # returns three values (ret, data, page_req_key); prices unadjusted, regular session only
+        ret, data, key = await loop.run_in_executor(self._qexec, functools.partial(
+            ctx.request_history_kline, code, start=start, end=end, ktype=getattr(KLType, ktype),
+            autype=AuType.NONE, max_count=max_count, page_req_key=page_req_key, extended_time=False))
+        if ret != RET_OK:
+            raise OpenDError(data, "request_history_kline")
+        return df_records(data), key
+
+    async def request_trading_days(self, start: str, end: str) -> list[dict]:
+        return clean(await self._q_call("request_trading_days", market=TradeDateMarket.US, start=start, end=end))

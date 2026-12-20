@@ -70,9 +70,9 @@ stocks:
   snapshot_refresh_sec: 5    # watchlist snapshot refresh (prices incl. pre/after/overnight); 0 disables
   watchlist:
     - code: US.QQQ
-      subtypes: [QUOTE, K_1M]
+      subtypes: [QUOTE]
     - code: US.NVDA
-      subtypes: [QUOTE, K_1M]
+      subtypes: [QUOTE]
     - code: US.BE
       subtypes: [QUOTE]
     - code: US.SPY
@@ -80,8 +80,10 @@ stocks:
     - code: US.AMD
       subtypes: [QUOTE]
     - code: US.TQQQ
-      subtypes: []
+      subtypes: [QUOTE]
     - code: US.SPCX
+      subtypes: [QUOTE]
+    - code: US.ANT
       subtypes: [QUOTE]
 options:
   default_interval_sec: 5    # snapshot polling interval per expiration (default)
@@ -92,38 +94,18 @@ options:
   underlyings:
     - code: US.QQQ
       expirations: []
-    - code: US.NVDA
+    - code: US.SPY
+      expirations: []
+    - code: US.BE
       expirations: []
     - code: US.INTC
-      expirations:
-        - date: '2026-11-20'
-          mode: subscribe
-          interval_sec: 5.0
-          strikes_each_side: 8
+      expirations: []
+    - code: US.MU
+      expirations: []
   pinned: []
 
 # Alert rules. The UI rewrites this list when rules change (comments inside the list are not kept).
-alerts:
-  - id: 6ee4de48
-    name: QQQ gap fill long
-    symbol: US.QQQ
-    enabled: false
-    active_window_et: ["09:30", "10:30"]
-    conditions:
-      - type: price_in_range
-        low: 674.5
-        high: 676.0
-      - type: kline_5m_close_above
-        value: 674.0
-    trigger_once: true
-    cooldown_sec: 300.0
-    order_action:
-      enabled: false
-      type: single
-      side: BUY
-      contract:
-      quantity: 1
-      limit_price: mid
+alerts: []
 auto_trading:
   # Hard limits. The UI shows them; changing them in the UI requires a confirmation.
   limits:

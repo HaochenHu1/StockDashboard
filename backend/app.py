@@ -15,7 +15,7 @@ from pathlib import Path
 from typing import Any
 
 from fastapi import Body, FastAPI, Request, WebSocket
-from fastapi.responses import FileResponse, JSONResponse
+from fastapi.responses import FileResponse, JSONResponse, Response
 from fastapi.staticfiles import StaticFiles
 
 from .app_state import AppState
@@ -54,7 +54,12 @@ def create_app(config_path: Path, mock: bool, base_dir: Path, port: int,
             origin = request.headers.get("origin")
             if request.headers.get("x-dashboard") != "1" or (origin and origin not in allowed_origins):
                 return JSONResponse({"detail": "请求被拒绝：只接受来自本看板页面的操作"}, status_code=403)
-        return await call_next(request)
+        response = await call_next(request)
+        if request.url.path.startswith("/static/"):
+            # Always revalidate (ETag → 304), so a refreshed page never pairs new HTML with a stale cached
+            # app.js / paper.js module.
+            response.headers["Cache-Control"] = "no-cache"
+        return response
 
     @app.exception_handler(UserError)
     async def _user_error(_: Request, e: UserError):
@@ -278,6 +283,66 @@ def create_app(config_path: Path, mock: bool, base_dir: Path, port: int,
     @app.get("/api/stock-analysis/settings")
     async def stock_analysis_settings():
         return state.analysis.settings()
+
+    # Paper Trading tab (XSP 0DTE, EMA9 / VWAP). The engine runs in the backend; these only read or command it.
+    @app.get("/api/paper")
+    async def paper_state():
+        return state.paper.view()
+
+    @app.get("/api/paper/chart")
+    async def paper_chart(days: int = 5):
+        return state.paper.chart(days)
+
+    @app.get("/api/paper/trades")
+    async def paper_trades(limit: int = 500):
+        return state.paper.trades_view(max(1, min(limit, 5000)))
+
+    @app.get("/api/paper/events")
+    async def paper_events(limit: int = 200):
+        return {"events": state.paper.db.events(max(1, min(limit, 1000)))}
+
+    @app.post("/api/paper/start")
+    async def paper_start():
+        return state.paper.set_state("start")
+
+    @app.post("/api/paper/pause")
+    async def paper_pause():
+        return state.paper.set_state("pause")
+
+    @app.post("/api/paper/close")
+    async def paper_close():
+        return await state.paper.close_position()
+
+    @app.post("/api/paper/emergency_stop")
+    async def paper_emergency():
+        return await state.paper.emergency_stop()
+
+    @app.get("/api/paper/settings")
+    async def paper_settings():
+        return state.paper.settings_view()
+
+    @app.put("/api/paper/settings")
+    async def paper_settings_update(body: dict = Body(...)):
+        return state.paper.update_settings(body)
+
+    @app.post("/api/paper/backtest")
+    async def paper_backtest(body: dict = Body(default={})):
+        return state.paper.start_backtest((body or {}).get("days"))
+
+    @app.get("/api/paper/backtest")
+    async def paper_backtest_result():
+        return state.paper.backtest
+
+    @app.get("/api/paper/export.csv")
+    async def paper_export_csv():
+        return Response(state.paper.export_csv(), media_type="text/csv; charset=utf-8",
+                        headers={"Content-Disposition": f'attachment; filename="paper_trades_{et_date_str()}.csv"'})
+
+    @app.get("/api/paper/export.xlsx")
+    async def paper_export_xlsx():
+        return Response(state.paper.export_xlsx(),
+                        media_type="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+                        headers={"Content-Disposition": f'attachment; filename="paper_trades_{et_date_str()}.xlsx"'})
 
     # status
     @app.post("/api/status/quote_right")

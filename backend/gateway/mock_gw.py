@@ -30,7 +30,8 @@ log = logging.getLogger(__name__)
 BASES = {"US.QQQ": 675.0, "US.SPY": 680.0, "US.IWM": 240.0, "US.DIA": 470.0, "US.NVDA": 190.0,
          "US.AAPL": 270.0, "US.TSLA": 430.0, "US.MSFT": 510.0, "US.AMZN": 240.0, "US.META": 720.0,
          "US.GOOGL": 280.0, "US.AMD": 250.0, "US.UVXY": 12.0, "US.VIXY": 30.0, "US.SOXX": 290.0}
-DAILY_EXPIRY = {"US.QQQ", "US.SPY", "US.IWM"}
+DAILY_EXPIRY = {"US.QQQ", "US.SPY", "US.IWM", "US..XSP"}
+XSP_PER_SPY = 1.0014   # mock XSP index level = SPY price x this (like the real XSP/SPY spread)
 MARKET_STATE = {"PRE": "PRE_MARKET_BEGIN", "RTH": "MORNING", "AFTER": "AFTER_HOURS_BEGIN",
                 "OVERNIGHT": "AFTER_HOURS_END", "CLOSED": "CLOSED"}
 SIM_ACC, REAL_ACC = 9000000001, 1000000001
@@ -90,6 +91,7 @@ class MockGateway(Gateway):
     def __init__(self, mock_cfg: dict | None = None):
         mock_cfg = mock_cfg or {}
         self.k5_sec = max(10, int(mock_cfg.get("kline_5m_seconds", 300)))
+        self.k3_sec = max(10, int(mock_cfg.get("kline_3m_seconds", 180)))
         self.combo_supported = bool(mock_cfg.get("combo_supported", True))
         self._rng = random.Random(20261110)
         self._state = "connecting"
@@ -146,6 +148,8 @@ class MockGateway(Gateway):
 
     # ----------------------------------------------------------------- price
     def _base(self, code: str) -> float:
+        if code == "US..XSP":
+            return BASES["US.SPY"] * XSP_PER_SPY
         if code in BASES:
             return BASES[code]
         return float(20 + zlib.crc32(code.encode()) % 400)
@@ -171,7 +175,7 @@ class MockGateway(Gateway):
                          "volume": vol, "turnover": round(vol * px.price, 2),
                          "ticker_direction": self._rng.choice(["BUY", "SELL", "NEUTRAL"]), "type": "AUTO_MATCH"})
         px.ticks = px.ticks[-50:]
-        for ktype, period in (("K_1M", 60), ("K_5M", self.k5_sec)):
+        for ktype, period in (("K_1M", 60), ("K_3M", self.k3_sec), ("K_5M", self.k5_sec)):
             self._update_candle(px, ktype, period, now)
 
     def _update_candle(self, px: _Px, ktype: str, period: int, now: dt.datetime) -> None:
@@ -232,6 +236,8 @@ class MockGateway(Gateway):
     def _expirations(self, code: str) -> list[str]:
         today = now_et()
         start = today.date() if today.time() < dt.time(16) else today.date() + dt.timedelta(days=1)
+        if code == "US..XSP" and today.weekday() < 5:
+            start = today.date()   # mock Paper Trading runs around the clock: keep a 0DTE expiry all day
         out: set[dt.date] = set()
         d = start
         if code in DAILY_EXPIRY:
@@ -274,7 +280,7 @@ class MockGateway(Gateway):
         s0 = self._base(code)
         step = self._strike_step(code, s0)
         lo, hi = math.floor(s0 * 0.85 / step) * step, math.ceil(s0 * 1.15 / step) * step
-        sym = code.split(".", 1)[1]
+        sym = code.split(".", 1)[1].lstrip(".")   # US..XSP -> XSP, like OpenD option codes
         ymd = expiry[2:4] + expiry[5:7] + expiry[8:10]
         rows = []
         k = lo
@@ -294,7 +300,7 @@ class MockGateway(Gateway):
         info = parse_option_code(code)
         if info is None:
             raise OpenDError(f"未知合约 {code}")
-        S = self._p(info["underlying"]).price
+        S = self._underlying_price(info["underlying"])
         K = info["strike"]
         expiry_dt = dt.datetime.fromisoformat(info["expiry"] + " 16:00").replace(tzinfo=ET)
         T = max((expiry_dt - now_et()).total_seconds(), 60) / (365 * 86400)
@@ -321,6 +327,11 @@ class MockGateway(Gateway):
                 "option_expiry_date_distance": max(0, (dt.date.fromisoformat(info["expiry"]) - now_et().date()).days),
                 "option_area_type": "AMERICAN", "option_contract_multiplier": 100.0, "stock_owner": info["underlying"]}
 
+    def _underlying_price(self, code: str) -> float:
+        # the XSP index cannot be quoted (like OpenD); its options follow SPY x XSP_PER_SPY
+        # parse_option_code maps US.XSP261217C... to "US.XSP"; OpenD reports the owner as US..XSP
+        return self._p("US.SPY").price * XSP_PER_SPY if code in ("US..XSP", "US.XSP") else self._p(code).price
+
     def _quote_push_record(self, code: str) -> dict:
         if is_option_code(code):
             q = self._option_quote(code)
@@ -343,7 +354,8 @@ class MockGateway(Gateway):
         if is_option_code(code):
             q = self._option_quote(code)
             bid, ask = q["bid_price"], q["ask_price"]
-            return {"code": code, "bids": [[bid, q["bid_vol"]]], "asks": [[ask, q["ask_vol"]]]}
+            return {"code": code, "bids": [[bid, q["bid_vol"]]], "asks": [[ask, q["ask_vol"]]],
+                    "svr_recv_time_bid": q["update_time"], "svr_recv_time_ask": q["update_time"]}
         p = self._p(code).price
         return {"code": code,
                 "bids": [[round(p - 0.01 * (i + 1), 2), float(100 * self._rng.randint(1, 20))] for i in range(10)],
@@ -371,7 +383,7 @@ class MockGateway(Gateway):
             by_type.setdefault(st, []).append(code)
         if by_type.get("QUOTE"):
             self._emit("quote", [self._quote_push_record(c) for c in by_type["QUOTE"]])
-        for ktype in ("K_1M", "K_5M"):
+        for ktype in ("K_1M", "K_3M", "K_5M"):
             recs = [dict(self._p(c).candles[ktype]) for c in by_type.get(ktype, [])
                     if not is_option_code(c) and ktype in self._p(c).candles]
             if recs:
@@ -461,7 +473,7 @@ class MockGateway(Gateway):
             if c in ("US.RHHBY", "US.TCEHY", "US.XIACY"):   # like OpenD: one OTC code fails the whole request
                 raise OpenDError(f"暂不提供美股 OTC 市场行情 {c.split('.', 1)[1]}")
             if c.startswith("US.."):
-                raise OpenDError(f"未知股票 {c}")
+                raise OpenDError("暂不支持美股指数")
             if self.market.is_plate(c):
                 out.append(self._plate_record(c))
             else:
@@ -758,7 +770,7 @@ class MockGateway(Gateway):
         self._need()
         return [d for d in self._deals if d["trd_env"] == env and d["acc_id"] == acc_id]
 
-    async def position_list_query(self, *, env: str, acc_id: int) -> list[dict]:
+    async def position_list_query(self, *, env: str, acc_id: int, refresh: bool = False) -> list[dict]:
         self._need()
         out = []
         for (e, a, code), p in self._positions.items():
@@ -767,6 +779,68 @@ class MockGateway(Gateway):
                 out.append({"code": code, "qty": p["qty"], "cost_price": p["cost"], "nominal_price": round(mid, 2),
                             "pl_val": round((mid - p["cost"]) * p["qty"] * 100, 2), "trd_env": env})
         return out
+
+    async def accinfo_query(self, *, env: str, acc_id: int, refresh: bool = False) -> dict:
+        self._need()
+        cash = 1_000_000.0
+        for d in self._deals:
+            if d["trd_env"] == env and d["acc_id"] == acc_id:
+                cash += (-1 if d["trd_side"] in ("BUY", "BUY_BACK") else 1) * d["qty"] * d["price"] * 100
+        mv = sum(p["qty"] * self._mid(code) * 100 for (e, a, code), p in self._positions.items()
+                 if e == env and a == acc_id and p["qty"] and "+" not in code)
+        return {"power": cash * 2, "total_assets": round(cash + mv, 2), "cash": round(cash, 2),
+                "market_val": round(mv, 2), "us_cash": round(cash, 2), "currency": "USD"}
+
+    # ------------------------------------------------------ Paper Trading tab
+    async def request_trading_days(self, start: str, end: str) -> list[dict]:
+        self._need()
+        d, stop, out = dt.date.fromisoformat(start), dt.date.fromisoformat(end), []
+        while d <= stop:
+            if d.weekday() < 5 and (d.month, d.day) not in ((12, 25), (1, 1), (7, 4)):
+                half = (d.month, d.day) in ((12, 24), (7, 3))
+                out.append({"time": d.isoformat(), "trade_date_type": "MORNING" if half else "WHOLE"})
+            d += dt.timedelta(days=1)
+        return out
+
+    async def request_history_kline(self, code: str, start: str | None, end: str | None, ktype: str,
+                                    max_count: int, page_req_key: Any = None) -> tuple[list[dict], Any]:
+        """Synthetic regular-session candles (deterministic per day), bar END time as time_key, like OpenD."""
+        self._need()
+        if is_option_code(code) and ktype == "K_3M":
+            raise OpenDError("期权不支持3分K")
+        period = {"K_1M": 1, "K_3M": 3, "K_5M": 5}.get(ktype)
+        if period is None:
+            raise OpenDError(f"mock: unsupported ktype {ktype}")
+        today = now_et().date()
+        d0 = dt.date.fromisoformat(start) if start else today - dt.timedelta(days=365)
+        d1 = dt.date.fromisoformat(end) if end else today
+        days = [x["time"] for x in await self.request_trading_days(d0.isoformat(), d1.isoformat())]
+        rows: list[dict] = []
+        now_key = now_et().strftime("%Y-%m-%d %H:%M:%S")
+        base = self._base(code)
+        for day in days:
+            rng = random.Random(f"{code}|{day}|{ktype}")
+            p = base * (1 + rng.gauss(0, 0.01))
+            t = dt.datetime.fromisoformat(day + " 09:30").replace(tzinfo=ET)
+            close_t = t.replace(hour=13 if (day[5:] in ("12-24", "07-03")) else 16, minute=0)
+            while True:
+                t += dt.timedelta(minutes=period)
+                if t > close_t:
+                    break
+                key = t.strftime("%Y-%m-%d %H:%M:%S")
+                if key > now_key:   # never return the forming (future) bar
+                    break
+                o = p
+                c = max(1.0, o * (1 + rng.gauss(0, 0.0012)))
+                hi, lo = max(o, c) * (1 + abs(rng.gauss(0, 0.0004))), min(o, c) * (1 - abs(rng.gauss(0, 0.0004)))
+                rows.append({"code": code, "time_key": key, "open": round(o, 3), "close": round(c, 3),
+                             "high": round(hi, 3), "low": round(lo, 3), "volume": float(rng.randint(80, 400) * 1000),
+                             "turnover": 0.0, "last_close": round(o, 3)})
+                p = c
+        off = int(page_req_key or 0)
+        page = rows[off:off + max_count]
+        nxt = off + max_count if off + max_count < len(rows) else None
+        return page, nxt
 
     def _fill_orders(self) -> None:
         now = time.time()
