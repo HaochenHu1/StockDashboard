@@ -366,32 +366,30 @@ function renderBacktest(bt) {
   if (!bt) return;
   const el = $("#ppBt");
   $("#ppBtRun").disabled = bt.status === "running";
-  if (bt.status === "running") { setHTML(el, `<div class="panel"><div class="empty"><span class="spin"></span> 回测运行中：${esc(bt.progress || "")}</div></div>`); return; }
-  if (bt.status === "error") { setHTML(el, `<div class="panel"><div class="empty">回测失败：${esc(bt.error)}</div></div>`); return; }
-  if (bt.status !== "done") { setHTML(el, `<div class="panel"><div class="empty">尚未运行回测。</div></div>`); return; }
+  if (bt.status === "running") { setHTML(el, `<div class="empty"><span class="spin"></span> 回测运行中：${esc(bt.progress || "")}</div>`); return; }
+  if (bt.status === "error") { setHTML(el, `<div class="empty">回测失败：${esc(bt.error)}</div>`); return; }
+  if (bt.status !== "done") { setHTML(el, `<div class="empty">尚未运行回测。</div>`); return; }
   const sp = bt.spy || {};
   const replayBlock = () => {
     const r = bt.replay && bt.replay.symbol === "SPY" ? bt.replay : {};      // an older backend may still send another one
     const days = r.days || [], st = (k) => (r[k] || {}).stats || {};
     const cols = [["固定 ±20%", st("fixed")], ...(r.trend ? [["趋势辅助止损", st("trend")]] : []), ["EMA9 退出", st("ema")]];
-    return `<div class="sec-label">SPY 期权盘口回放：止损 / 退出方式对比（美元 / 张）</div>
-        <div class="panel"><div class="status-row" style="border-top:none"><div class="msg"><span class="muted">${facts([esc(r.label || ""), `可回放 ${days.length} 天${days.length ? "：" + esc(days.slice(-5).join("、")) : ""}`])}</span></div></div>
-        ${days.length ? `<div class="scroll-x">${btTable(cols)}</div>` : `<div class="empty">没有可回放的 SPY 期权盘口。</div>`}</div>`;
+    return `<div class="subhead">SPY 期权盘口回放：止损 / 退出方式对比（美元 / 张）</div>
+      <div class="pane-body"><div class="bt-meta">${facts([esc(r.label || ""), `可回放 ${days.length} 天${days.length ? "：" + esc(days.slice(-5).join("、")) : ""}`])}</div>
+        ${days.length ? btTable(cols) : `<div class="empty">没有可回放的 SPY 期权盘口。</div>`}</div>`;
   };
   const recent = (sp.trades || []).slice(-12).reverse().map((t) => `<tr><td class="num">${esc(t.entry_time.slice(0, 16))}</td><td class="num">${esc(t.exit_time.slice(11, 16))}</td>
     <td>${t.side}</td><td class="r num">${fx(t.entry)}</td><td class="r num">${fx(t.exit)}</td>
     <td class="r num ${dir(t.points)}">${usd(t.points)}</td><td class="r num ${dir(t.pct)}">${pct(t.pct, 3)}</td><td>${esc(t.exit_reason)}</td></tr>`).join("");
-  setHTML(el, `
-    <div class="panel"><div class="status-row alertrow" style="border-top:none"><div class="msg"><strong>${esc(sp.label || "")}</strong>
-      <span class="muted">${facts([`${esc(bt.first_day || "")} 至 ${esc(bt.last_day || "")}`, `${bt.days} 个交易日`, `${(bt.bars || 0).toLocaleString("en-US")} 根K线`, `出场：${esc(sp.exit || "")}`, `完成于 ${esc(bt.finished || "")} CT`, esc(bt.note || "")])}</span></div></div></div>
-    <div class="twocol" style="margin-top:14px">
-      <div><div class="sec-label">原视频 EMA9 退出（SPY 方向，单位：SPY 点）</div><div class="panel scroll-x">${btTable([["SPY 点", sp.stats_points || {}]])}</div>
-        <div class="sec-label" style="margin-top:14px">同上（单位：SPY 涨跌 %）</div><div class="panel scroll-x">${btTable([["SPY %", sp.stats_pct || {}]])}</div></div>
-      <div>${replayBlock()}</div>
-    </div>
-    <div class="sec-label" style="margin-top:14px">最近的 SPY 方向信号交易（仅 SPY 点位，不代表期权盈亏）</div>
-    <div class="panel scroll-x"><table class="grid"><thead><tr><th>入场（CT）</th><th>出场</th><th>方向</th><th class="r">SPY 入场</th><th class="r">SPY 出场</th><th class="r">SPY 点</th><th class="r">SPY %</th><th>出场原因</th></tr></thead>
-      <tbody>${recent || `<tr><td colspan="8" class="empty">没有信号交易。</td></tr>`}</tbody></table></div>`);
+  setHTML(el, `<div class="cols2">
+    <div class="half"><div class="subhead">SPY 方向信号回测（原视频 EMA9 退出）</div>
+      <div class="pane-body"><div class="bt-meta"><strong>${esc(sp.label || "")}</strong>
+        ${facts([`${esc(bt.first_day || "")} 至 ${esc(bt.last_day || "")}`, `${bt.days} 个交易日`, `${(bt.bars || 0).toLocaleString("en-US")} 根K线`, `出场：${esc(sp.exit || "")}`, `完成于 ${esc(bt.finished || "")} CT`, esc(bt.note || "")])}</div>
+        ${btTable([["SPY 点", sp.stats_points || {}], ["SPY 涨跌 %", sp.stats_pct || {}]])}
+        <div class="subhead">最近的信号交易（仅 SPY 点位，不代表期权盈亏）</div>
+        <table class="grid"><thead><tr><th>入场（CT）</th><th>出场</th><th>方向</th><th class="r">SPY 入场</th><th class="r">SPY 出场</th><th class="r">SPY 点</th><th class="r">SPY %</th><th>出场原因</th></tr></thead>
+          <tbody>${recent || `<tr><td colspan="8" class="empty">没有信号交易。</td></tr>`}</tbody></table></div></div>
+    <div class="half">${replayBlock()}</div></div>`);
 }
 
 async function loadBacktest() { try { renderBacktest(await ctx.api("GET", "/api/paper/backtest")); } catch { /* */ } }
@@ -490,7 +488,17 @@ export function initPaper(c) {
     $$("#ppPerfMode button").forEach((x) => x.classList.toggle("active", x === b));
     perfMode = b.dataset.pm; renderPerf();
   });
+  // the curve is created while the 绩效 tab is hidden: size it once each time the tab becomes visible
+  $("#ppReview").addEventListener("panetab", (e) => { if (e.detail === "perf") resizeEquity(); });
   setInterval(tick, 1000);
+}
+function resizeEquity() {
+  const el = $("#ppEquity");
+  if (!eqChart || !el.clientWidth) return;
+  eqChart.applyOptions({ autoSize: false });   // resize() is ignored while autoSize is on
+  eqChart.resize(el.clientWidth, el.clientHeight);
+  eqChart.applyOptions({ autoSize: true });
+  eqChart.timeScale().fitContent();
 }
 
 function renderAll() { renderOverview(); renderSignal(); renderPosition(); }

@@ -87,7 +87,7 @@ DEFAULTS: dict[str, Any] = {
     "market": {"plate_set": "INDUSTRY", "benchmarks": ["US.SPY", "US.QQQ", "US.TQQQ", "US.DIA", "US.SOXX"],
                "min_market_cap_usd": 2e9, "min_dollar_volume_usd": 2e7, "refresh_sec": 60,
                "capital_flow_refresh_sec": 300, "capital_flow_calls_per_cycle": 200,
-               "capital_flow_method": "constituents", "top_n_sectors": 5, "top_n_flows": 10, "top_n_leaders": 5,
+               "capital_flow_method": "constituents", "top_n_sectors": 10, "top_n_flows": 10, "top_n_leaders": 5,
                "us_only": True, "exclude_codes": []},
     "news": {"contact_email": "", "app_name": "moomoo-local-dashboard",
              "user_agent": "moomoo-local-dashboard/1.0 (news monitor)",

@@ -21,7 +21,7 @@ C:\Users\19288\AppData\Roaming\moomoo_OpenD\moomoo_OpenD.exe
 1. 启动 OpenD，用 moomoo 账号（牛牛号、邮箱或手机号）手动登录。**本程序从不输入、保存或记录登录密码和交易密码。**
 2. 首次登录时按提示完成 API 问卷和协议。
 3. 在 OpenD 右侧设置中确认监听地址为 `127.0.0.1`、API 端口为 `11111`。
-4. 如需使用状态栏中的“重新获取最高行情权限”按钮，请在 OpenD 设置中开启 Telnet（地址 `127.0.0.1`，端口 `22222`，与 `config.yaml` 中的 `opend.telnet_port` 一致）。当前 OpenD 尚未开启 Telnet，按钮会提示你开启。
+4. 如需使用提示条或状态弹层中的“重新获取最高行情权限”按钮，请在 OpenD 设置中开启 Telnet（地址 `127.0.0.1`，端口 `22222`，与 `config.yaml` 中的 `opend.telnet_port` 一致）。当前 OpenD 尚未开启 Telnet，按钮会提示你开启。
 
 ### 3. 确认美股期权行情权限为 LV1
 
@@ -49,16 +49,16 @@ cd E:\炒股
 
 ### 5. 在浏览器中打开看板
 
-打开 <http://127.0.0.1:8600>。首次使用请点击状态栏中的“开启桌面通知”，提醒触发时才会弹出桌面通知（同时会高亮相关行并播放提示音）。
+打开 <http://127.0.0.1:8600>。首次使用请打开状态弹层，点击“开启桌面通知”，提醒触发时才会弹出桌面通知（同时会高亮相关行并播放提示音）。
 
 ### 6. 功能速览
 
 | 页面 | 功能 |
 |---|---|
-| 状态栏（窗口宽度 1800px 及以上时在右侧常驻，热力图除外；较窄时只在股票和个股分析页显示） | OpenD 连接状态、美股 / 美股期权行情权限、股票与期权订阅额度（已用 / 总数）、当前 30 秒窗口内最繁忙的限频接口（点击查看全部接口）、美东时间、交易环境与自动下单状态；最高行情权限被抢占时显示提示和“重新获取最高行情权限”按钮 |
+| 状态弹层（点击导航栏“行情监控台”旁的状态按钮打开） | OpenD 连接状态、美股 / 美股期权行情权限、股票与期权订阅额度（已用 / 总数）、当前 30 秒窗口内最繁忙的限频接口（点击在原处展开全部接口）、美东时间、交易环境与自动下单状态、各资讯来源状态（SEC EDGAR 缺少邮箱时显示“填写邮箱”）、桌面通知。按钮圆点：绿色为正常，橙色为资讯来源出错或桌面通知未开启，红色为 OpenD 断开或最高行情权限被抢占；红色状态同时在导航栏下方显示提示条，权限被抢占时提示条带“重新获取最高行情权限”按钮 |
 | 股票 | 输入任意美股代码（moomoo 格式，如 `US.QQQ`）加入自选；每行平时只显示已订阅的类型，鼠标悬停或键盘聚焦到该行时可勾选报价、逐笔、摆盘、1 分 K、5 分 K，勾选立即订阅、取消立即退订；不足 1 分钟的退订会显示剩余秒数并到期自动退订；显示最新价、涨跌额、涨跌幅、最高、最低、成交量、最近一根已完成的 5 分钟 K 线收盘价，以及盘前 / 盘后 / 夜盘价格和时段标签；点击行展开摆盘、逐笔和 K 线 |
 | 期权 | 输入标的后加载到期日，可多选；每个到期日显示 T 型报价表（中间为行权价，左看涨、右看跌，含买价、卖价、中间价、最新、成交量、未平仓、隐含波动率与希腊值），高亮最接近标的价格的行权价，可设置上下各 N 档；每个到期日可选“快照轮询”（不占额度，默认 5 秒，最快 1 秒）或“订阅”（占用期权额度）；点击合约旁的 + 固定到“期权自选” |
-| 市场 | 基准 ETF 行情条（默认 SPY、QQQ、TQQQ、DIA、SOXX，可编辑）；① 板块涨跌：涨幅、跌幅各前 5，点击展开成分股；② 资金流向：净流入、净流出各前 10；③ 板块领涨：领涨股涨幅最大的 5 个板块（只统计达到规模门槛的股票），附 24 小时内的催化新闻；④ 重要新闻：时间线（每条只标注 高 / 中 / 低）、未来 7 天财报、按标的 / 重要性 / 来源筛选。只显示美股相关资讯。各列表条数可在 `config.yaml` 的 `market.top_n_sectors` / `top_n_flows` / `top_n_leaders` 中修改。高重要性新闻到达时弹出桌面通知、播放提示音，并在“市场”标签上显示计数 |
+| 市场 | 指数栏：基准 ETF（默认 SPY、QQQ、TQQQ、DIA、SOXX，可编辑）、行业 / 概念板块切换；板块涨跌：涨幅、跌幅各前 10；资金流向：净流入、净流出各前 10；板块详情：点击任一板块后显示其成分股（按涨跌幅排序，未达到规模门槛的为灰色）和 24 小时内的催化新闻；领涨汇总：领涨股涨幅最大的 5 个板块，同一股票领涨多个板块时合并为一行；新闻：时间线（每条只标注 高 / 中 / 低，按标的 / 重要性 / 来源筛选）和未来 7 天财报。只显示美股相关资讯。各列表条数可在 `config.yaml` 的 `market.top_n_sectors` / `top_n_flows` / `top_n_leaders` 中修改。高重要性新闻到达时弹出桌面通知、播放提示音，并在“市场”标签上显示计数 |
 | 个股分析（默认关闭） | 默认隐藏，接口返回 404；在 `config.yaml` 中设 `stock_analysis.enabled: true` 并重启看板后启用。输入代码或公司名（带候选列表），回车或点击“生成分析”：分步显示进度（获取行情、获取期权链、检索新闻、生成分析、校验交易方案），结果按结论、公司概览、基本面与财报质量、估值与预期差、新闻（按 5 类分组）、花边新闻、关联公司、交易方案、监控清单与来源分区显示，每个分区可折叠。交易方案由服务端代码校验并重算盈亏，卡片底部按“可承受亏损 ÷ 每张最大亏损”计算张数。同一代码 30 分钟内直接使用缓存。详见第 11 节 |
 | 市场热力图 | TradingView 官方 Stock Heatmap 嵌入组件：标普 500 成分股，按行业分组，面积为市值，颜色为涨跌幅；右上角可在 TradingView 中打开 |
 | 设置（导航栏齿轮） | 资讯来源开关、SEC 联系邮箱、标的英文名、关注关键词、高 / 中重要性关键词、智能分类（Claude）开关与今日调用次数、中重要性是否通知 |
@@ -77,7 +77,7 @@ cd E:\炒股
 - **资金流向**：`get_capital_flow` 不支持板块代码（OpenD 返回“只支持正股、窝轮和基金”）。因此**只统计各板块成交额前 5 的成分股**（规模达标的美股），板块净流入为这 5 只的当日净流入之和。每轮最多查询 60 只（本页限 24 次 / 30 秒，一轮约 1–2 分钟），从没有当日数据、最久未更新的股票查起；启动或切换板块类型后连续补查，直到所有板块的前 5 只都有当日数据，之后每 5 分钟一轮。页面显示每个板块“前 5 只占板块成交额”的比例。前 5 只的数量和每轮上限可在 `config.yaml` 的 `market.capital_flow_top_per_sector`、`market.capital_flow_calls_per_cycle` 中修改。也可在 `config.yaml` 中把 `market.capital_flow_method` 改为 `etf_proxy`，改用板块 ETF（XLK、XLF、XLE、SMH 等）作为代理。资金流只统计常规交易时段，不含盘前盘后。
 - **板块领涨**：从成分股快照中选出每个板块的涨幅第一，只统计市值 ≥ 20 亿美元、且今日成交额 ≥ 2000 万美元的股票，两个门槛都可以在页面上修改。
 - **刷新节奏**：常规交易时段每 60 秒刷新板块涨跌、领涨和基准，每 5 分钟刷新资金流；非交易时段保留上一交易时段的数据，并显示数据时间。
-- **额度**：本页只用快照，不占订阅额度；通过同一个限频器以最低优先级运行，最多使用快照额度的一半（30 / 30 秒），用量显示在状态栏的“市场页快照”中，不会拖慢股票页、期权页和下单。
+- **额度**：本页只用快照，不占订阅额度；通过同一个限频器以最低优先级运行，最多使用快照额度的一半（30 / 30 秒），用量显示在状态弹层“接口频率”的“市场页快照”中，不会拖慢股票页、期权页和下单。
 - **只看美股（不含中概股）**：`market.us_only: true`（默认）时，板块涨跌、资金流向和板块领涨都剔除中概股。
   - **中概股名单**来自三处：moomoo 的中概股板块成分股（如“热门中概股”“China's Terrific”“内地教育股”）；SEC EDGAR 中营业地址在中国大陆、香港或澳门的公司（按 20-F / 10-K 年报查询，每 7 天更新一次，需要已填写 SEC 联系邮箱）；`config.yaml` 中 `market.exclude_codes` 手动添加的代码。
   - **台湾公司不算中概股**：moomoo 的“热门中概股”里有 TSM、UMC、ASX，看板按 SEC 营业地址识别出台湾公司并保留。如果你也想剔除，把它们写进 `market.exclude_codes`；反过来，某只股票不想被当作中概股，写进 `market.keep_codes`。
@@ -114,7 +114,7 @@ cd E:\炒股
 
 ### 9. 验收顺序（未全部通过前请勿切换到实盘）
 
-1. **模拟模式**：用 `--mock` 启动，逐项确认界面功能。模拟模式状态栏下方有“模拟：行情权限被抢占 / OpenD 断开 / 设置标的价格”按钮，用于测试权限提示、断线重连和提醒、止损。
+1. **模拟模式**：用 `--mock` 启动，逐项确认界面功能。模拟模式的状态弹层底部有“模拟：行情权限被抢占 / OpenD 断开 / 设置标的价格”按钮，用于测试权限提示、断线重连和提醒、止损。
 2. **连接 OpenD、美股盘中**（美东 09:30–16:00）：确认股票推送更新、期权链 T 型表、两种期权报价模式和额度显示。
 3. **模拟交易端到端**：打开总开关（模拟交易），把一个期权合约固定到期权自选，新建一条必然触发的测试规则（例如“最新价 ≥ 1”）并关联该合约买入 1 张，观察：触发 → 按中间价下限价单 → 成交 → 止损 / 止盈 / 时间止损平仓 → 按“紧急停止”。最后检查订单日志 `logs\live\orders\orders-日期.jsonl` 是否完整。
 4. 以上三步都通过后，才考虑切换到实盘交易；实盘需要你在 OpenD 界面手动解锁交易。
@@ -201,7 +201,7 @@ cd E:\炒股
 - **Close Position** 立即卖出当前持仓；**Emergency Stop** 停止自动开仓，撤销策略未成交的入场单或按买价卖出策略持仓，需要重新点 Start Trading 才会恢复。两者都只处理本策略的交易，不动模拟账户里其他持仓（其他 SPY 期权和 SPY 正股持仓会在页面上提示为“未托管”）。
 - 重启或断线重连后，引擎从数据库恢复未平仓交易并继续跟踪订单；已过期的持仓标记为过期。
 
-**回测（页面底部「Backtesting」）**：
+**回测（「复盘」面板的「回测」标签）**：
 
 - OpenD 不提供已到期期权的 3 分钟 K 线（返回「期权不支持3分K」），也没有历史期权盘口，所以期权收益无法用历史数据回测。页面分开显示两部分：
   1. **SPY 方向信号回测**：最多 390 个交易日的 SPY 3 分钟 K 线，结果只是 SPY 点位和涨跌幅，明确标注「不是期权收益」，不会把 SPY 涨跌幅当作期权收益率。原 EMA9 反向穿越出场可以回测；固定 ±20% 是期权权利金规则，没有期权数据时不回测。
@@ -290,7 +290,11 @@ The dashboard has a **dark default theme** and a **light theme**. The sun button
 
 Layout, radius, spacing and motion follow `design/apple_liquid_glass/` (MIT, LICENSE kept). Its `tokens.css` is served unchanged as `/static/tokens.css`, but it is light only, so both color sets are defined at the top of `frontend/app.css` and override it. Dark uses the Apple UIKit dark grouped background set: `--bg` `#000000`, `--surface` `#1C1C1E` (panels), `--surface-2` `#2C2C2E` (chips, inputs), `--seg-active` `#3A3A3C`, `--accent` `#0071E3`, `--accent-link` `#0091FF`, `--up` `#30D158`, `--down` `#FF4245`, `--destructive` `#E9152D`. Panels stand out through the surface step and a hairline, without shadows. Light uses the Apple system light values. Sibling items sit on one solid panel with hairline dividers. Glass appears only on layers that overlap content: the sticky nav, popovers, toasts and modal sheets. All three `prefers-reduced-*` / `prefers-contrast` queries are supported.
 
-**Two layouts.** Below 1800px the page is one column, 1440px at most. From 1800px (`@media (min-width: 1800px)` at the end of `app.css`, designed for 2560 x 1305) the container is 2400px at most, the status panel becomes a 360px sticky sidebar on every tab except the heatmap, and each tab is a CSS grid that fits one screen. Panels scroll internally under sticky table headers, and an option chain opens with the ATM row centered. Paper Trading keeps its first screen for trading (overview, chart, signal, position) and scrolls to history, analytics, backtesting and the log. A generated stock analysis report also scrolls the page.
+**Status popover.** The status button next to the title (`.status-btn`) shows one dot: `--live` when all is well, `--warn` (`#FF9230`) when a news source is in error or desktop notifications are off, `--down` when OpenD is disconnected or the highest quote right was taken. Its `title` states the situation in one line. It opens `#status`, a 400px glass popover that closes on an outside click or Escape. The two red states also show a 40px alert bar under the nav; `--nav-h` grows with it, so full-height layouts still fit.
+
+**Two layouts.** Below 1800px the page is one column, 1440px at most. From 1800px (`@media (min-width: 1800px)` at the end of `app.css`, designed for 2560 x 1305) the container is 2400px at most and each tab fits one screen; panels scroll internally under sticky table headers, and an option chain opens with the ATM row centered. A generated stock analysis report scrolls the page.
+
+**Panes.** 市场, 自动交易 and Paper Trading are tiled from panes, modeled on Bloomberg Launchpad: `.pane` (12px radius, hairline border, 12px gaps), `.pane-head` (40px, title or `.pane-tabs` on the left, controls on the right) and `.pane-body` (the only part that scrolls; 34px rows, 13px text). From 1800px each of these tabs is exactly `--view-h` tall and panes in one grid row share their top and bottom edges; below 1800px they stack in DOM order. `[data-ptab]` buttons switch the `[data-for]` parts of a pane, and the choice is stored in `localStorage` (`pane:<id>`). In 市场, a sector picked in 板块涨跌 or 资金流向 fills 板块详情; between 1800px and 2199px 板块详情 and 新闻 share one cell and act as one pane with four tabs.
 
 Project-specific overrides:
 

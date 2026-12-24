@@ -15,7 +15,7 @@
     <div class="brand">
       <span class="brand-mark">监</span>
       <span class="brand-name">行情监控台</span>
-      <span class="mode-tag" id="modeTag">连接中</span>
+      <button class="status-btn" id="statusBtn" aria-haspopup="dialog" aria-expanded="false" aria-controls="status" title="连接中"><i class="dot"></i><span id="modeTag">连接中</span><svg class="ic" viewBox="0 0 24 24" width="12" height="12" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M6 9l6 6 6-6"/></svg></button>
     </div>
     <nav class="seg" id="tabs" role="tablist" aria-label="页面">
       <button data-tab="stocks" class="active" role="tab">股票</button>
@@ -39,31 +39,14 @@
       </button>
     </div>
   </div>
+  <div class="alert-bar" id="alertBar" role="alert" hidden><div class="wrap">
+    <strong id="alertMsg"></strong>
+    <button class="btn small" id="btnRight2">重新获取最高行情权限</button>
+    <button class="btn small" id="btnAlertStatus">查看状态</button>
+  </div></div>
 </header>
 
 <main class="wrap">
-  <!-- persistent status area -->
-  <section class="panel status" id="status" aria-label="状态与额度">
-    <div class="status-grid" id="statusGrid"></div>
-    <div class="status-row alertrow" id="rightLost" hidden>
-      <div class="msg"><strong>最高行情权限已被其他终端占用</strong></div>
-      <div class="acts"><button class="btn" id="btnRight">重新获取最高行情权限</button></div>
-    </div>
-    <div class="status-row" id="newsRow"></div>
-    <div class="status-row" id="notifyRow" hidden>
-      <div class="msg"><span>桌面通知未开启</span></div>
-      <div class="acts"><button class="btn small" id="btnNotify">开启桌面通知</button></div>
-    </div>
-    <div class="status-row" id="mockRow" hidden>
-      <div class="msg"><span class="tag dark">模拟模式</span></div>
-      <div class="acts">
-        <button class="btn small" data-mock="lose_quote_right">模拟：行情权限被抢占</button>
-        <button class="btn small" data-mock="disconnect">模拟：OpenD 断开</button>
-        <button class="btn small" id="btnMockPrice">模拟：设置标的价格</button>
-      </div>
-    </div>
-  </section>
-
   <!-- stocks -->
   <section class="view" id="view-stocks">
     <div class="block">
@@ -112,64 +95,62 @@
   </section>
 
   <!-- market overview -->
-  <section class="view" id="view-market" hidden>
-    <div class="block">
-      <div class="sec-head">
-        <h2>市场概览</h2>
+  <section class="view panes" id="view-market" data-front="mktDetail" hidden>
+    <div class="pane" id="mktIndex" role="group" aria-label="指数">
+      <div class="idx-line">
+        <div class="bench" id="benchStrip"></div>
         <div class="ctrls">
           <div class="seg small" id="plateSet" role="group" aria-label="板块类型">
             <button data-ps="INDUSTRY">行业板块</button><button data-ps="CONCEPT">概念板块</button></div>
           <button class="btn small" id="btnMktRefresh"><svg class="ic" viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12a9 9 0 1 1-3-6.7L21 8"/><path d="M21 3v5h-5"/></svg>刷新</button>
+          <button class="btn small" data-act="bench-edit">编辑基准</button>
         </div>
       </div>
-      <div class="panel"><div class="bench" id="benchStrip"></div></div>
     </div>
-    <div class="block">
-      <div class="sec-head"><h2>板块涨跌</h2></div>
-      <div class="twocol">
-        <div><div class="sec-label" id="lblGainers">涨幅最大的板块</div><div class="panel" id="gainers"></div></div>
-        <div><div class="sec-label" id="lblLosers">跌幅最大的板块</div><div class="panel" id="losers"></div></div>
+    <div class="pane" id="mktChange">
+      <div class="pane-head"><h2>板块涨跌</h2></div>
+      <div class="halves">
+        <div class="half"><div class="subhead" id="lblGainers">涨幅</div><div class="pane-body" id="gainers"></div></div>
+        <div class="half"><div class="subhead" id="lblLosers">跌幅</div><div class="pane-body" id="losers"></div></div>
       </div>
     </div>
-    <div class="block">
-      <div class="sec-head"><h2>资金流向<span class="tag" id="flowProxy" hidden>板块 ETF 代理</span></h2></div>
-      <div class="twocol">
-        <div><div class="sec-label" id="lblInflow">净流入最多的板块</div><div class="panel" id="inflow"></div></div>
-        <div><div class="sec-label" id="lblOutflow">净流出最多的板块</div><div class="panel" id="outflow"></div></div>
+    <div class="pane" id="mktFlow">
+      <div class="pane-head"><h2>资金流向</h2><span class="tag" id="flowProxy" hidden>板块 ETF 代理</span></div>
+      <div class="halves">
+        <div class="half"><div class="subhead" id="lblInflow">净流入</div><div class="pane-body" id="inflow"></div></div>
+        <div class="half"><div class="subhead" id="lblOutflow">净流出</div><div class="pane-body" id="outflow"></div></div>
       </div>
     </div>
-    <div class="block">
-      <div class="sec-head">
-        <h2>板块领涨</h2>
+    <!-- 1800–2199px: these two panes share one grid cell and act as one pane with four tabs (.merged buttons, data-front) -->
+    <div class="pane" id="mktDetail" data-tabs="detail leaders">
+      <div class="pane-head"><div class="seg small pane-tabs" role="tablist"><button role="tab" data-ptab="detail">板块详情</button><button role="tab" data-ptab="leaders">领涨汇总</button><button role="tab" data-ptab="timeline" class="merged">时间线</button><button role="tab" data-ptab="earnings" class="merged">财报</button></div>
         <div class="ctrls">
           <label>市值 ≥ <input class="input small num-in" type="number" min="0" step="1" id="minCap"> 亿美元</label>
           <label>今日成交额 ≥ <input class="input small num-in" type="number" min="0" step="100" id="minDv"> 万美元</label>
         </div>
       </div>
-      <div class="panel scroll-x"><table class="grid" id="leaderTable">
-        <thead><tr><th>板块</th><th>领涨股</th><th class="r">涨跌幅</th><th class="r">最新价</th><th class="r">成交额</th><th>催化新闻（24 小时内）</th></tr></thead>
+      <div class="subhead sector-head" id="sectorHead" data-for="detail"></div>
+      <div class="pane-body" data-for="detail"><table class="grid" id="sectorTable">
+        <thead><tr><th>成分股</th><th class="r">涨跌幅</th><th class="r">最新价</th><th class="r">市值</th><th class="r">成交额</th><th>催化新闻</th></tr></thead>
+        <tbody></tbody>
+      </table></div>
+      <div class="pane-body" data-for="leaders"><table class="grid" id="leaderTable">
+        <thead><tr><th>领涨股</th><th>领涨板块</th><th class="r">涨跌幅</th><th class="r">最新价</th><th class="r">成交额</th><th>催化新闻</th></tr></thead>
         <tbody></tbody>
       </table></div>
     </div>
-    <div class="block">
-      <div class="sec-head">
-        <h2>重要新闻</h2>
-        <div class="ctrls">
+    <div class="pane" id="mktNews" data-tabs="timeline earnings">
+      <div class="pane-head"><div class="seg small pane-tabs" role="tablist"><button role="tab" data-ptab="detail" class="merged">板块详情</button><button role="tab" data-ptab="leaders" class="merged">领涨汇总</button><button role="tab" data-ptab="timeline">时间线</button><button role="tab" data-ptab="earnings">财报</button></div>
+        <div class="ctrls" data-for="timeline">
           <select class="input small" id="newsSymbol" aria-label="标的"><option value="">全部标的</option></select>
           <div class="seg small" id="newsLevel" role="group" aria-label="重要性">
             <button data-lv="高,中" class="active">高 + 中</button><button data-lv="高">仅高</button><button data-lv="">全部</button></div>
           <select class="input small" id="newsSource" aria-label="来源"><option value="">全部来源</option></select>
         </div>
+        <span class="muted pane-note" data-for="earnings">未来 7 天，自选标的</span>
       </div>
-      <div class="news-body">
-      <div class="panel" id="secEmailRow" hidden><div class="status-row alertrow" style="border-top:none">
-        <div class="msg"><strong>SEC EDGAR 需要联系邮箱</strong></div>
-        <div class="acts"><button class="btn small" id="btnSecEmail">填写邮箱</button></div></div></div>
-      <div class="sec-label" style="margin-top:4px">未来 7 天财报（自选标的）</div>
-      <div class="panel" id="earnPanel"></div>
-      <div class="sec-label" style="margin-top:18px">时间线</div>
-      <div class="panel" id="newsTimeline"></div>
-      </div>
+      <div class="pane-body" id="newsTimeline" data-for="timeline"></div>
+      <div class="pane-body" id="earnPanel" data-for="earnings"></div>
     </div>
   </section>
 
@@ -217,128 +198,122 @@
   </section>
 
   <!-- trading -->
-  <section class="view" id="view-trading" hidden>
-    <div class="block">
-      <div class="panel"><div class="stop-bar">
-        <div><div class="sec-label" style="margin:0 0 4px">紧急停止</div>
-          <p>立即撤销账户中全部美股挂单，并关闭自动下单。已有持仓不会被平仓，也不再自动管理。</p></div>
-        <button class="btn-stop big" id="btnStop2">紧急停止</button>
-      </div></div>
-    </div>
-    <div class="block twocol">
-      <div>
-        <div class="sec-label">自动下单</div>
-        <div class="panel" id="tradeSwitches"></div>
-      </div>
-      <div>
-        <div class="sec-label">今日（美东）</div>
-        <div class="panel" id="tradeToday"></div>
+  <section class="view panes" id="view-trading" hidden>
+    <div class="pane" id="tdControl" role="group" aria-label="控制">
+      <div class="ctl-bar">
+        <div class="ctl-l" id="tradeSwitches"></div>
+        <div class="ctl-m" id="tradeToday"></div>
+        <button class="btn-stop big" id="btnStop2" title="立即撤销账户中全部美股挂单，并关闭自动下单。已有持仓不会被平仓，也不再自动管理。">紧急停止</button>
       </div>
     </div>
-    <div class="block">
-      <div class="sec-head"><h2>硬性限制</h2><button class="btn" id="btnLimits">修改</button></div>
-      <div class="panel" id="tradeLimits"></div>
-    </div>
-    <div class="block">
-      <div class="sec-head"><h2>托管持仓</h2></div>
-      <div class="panel scroll-x"><table class="grid" id="posTable">
+    <div class="pane-col">
+      <div class="pane" id="tdPos">
+        <div class="pane-head"><h2>托管持仓</h2></div>
+        <div class="pane-body"><table class="grid" id="posTable">
         <thead><tr><th>开仓时间</th><th>规则</th><th>合约</th><th>方向</th><th class="r">数量</th><th class="r">入场价</th><th class="r">现价</th>
           <th class="r">盈亏</th><th>环境</th><th>状态</th><th>说明</th></tr></thead>
         <tbody></tbody>
       </table></div>
-    </div>
-    <div class="block">
-      <div class="sec-head"><div><h2>当日委托</h2></div></div>
-      <div class="panel scroll-x"><table class="grid" id="orderTable">
+      </div>
+      <div class="pane" id="tdOrders">
+        <div class="pane-head"><h2>当日委托</h2></div>
+        <div class="pane-body"><table class="grid" id="orderTable">
         <thead><tr><th>时间</th><th>订单号</th><th>合约</th><th>方向</th><th class="r">数量</th><th class="r">限价</th>
           <th class="r">已成交</th><th class="r">成交均价</th><th>状态</th><th>环境</th><th>备注</th></tr></thead>
         <tbody></tbody>
       </table></div>
+      </div>
     </div>
-    <div class="block">
-      <div class="sec-head"><h2>订单日志</h2></div>
-      <div class="panel"><div class="log-list" id="logList"></div></div>
+    <div class="pane-col">
+      <div class="pane" id="tdRisk">
+        <div class="pane-head"><h2>账户与风控</h2><div class="ctrls"><button class="btn small" id="btnLimits">修改</button></div></div>
+        <div class="pane-body">
+          <div id="tradeAccount"></div>
+          <div class="subhead">硬性限制</div>
+          <div id="tradeLimits"></div>
+        </div>
+      </div>
+      <div class="pane" id="tdLog">
+        <div class="pane-head"><h2>订单日志</h2></div>
+        <div class="pane-body" id="logList"></div>
+      </div>
     </div>
   </section>
 
   <!-- paper trading: SPY 0DTE options, EMA9 / VWAP crossover on SPY 3-minute candles -->
-  <section class="view" id="view-paper" hidden>
-    <div class="pp-first">
-    <div class="block">
-      <div class="sec-head">
-        <h2>Paper Trading<span class="tag" id="ppTag">0DTE</span></h2>
+  <section class="view panes" id="view-paper" hidden>
+    <div class="pane" id="ppAccount">
+      <div class="pane-head"><h2>Paper Trading</h2><span class="tag" id="ppTag">0DTE</span>
         <div class="ctrls pp-acts">
-          <button class="btn primary" id="ppStart">Start Trading</button>
-          <button class="btn" id="ppPause">Pause Trading</button>
-          <button class="btn" id="ppClose">Close Position</button>
-          <button class="btn-stop" id="ppStop">Emergency Stop</button>
-          <button class="btn" id="ppSettings">Settings</button>
+          <button class="btn small primary" id="ppStart">Start Trading</button>
+          <button class="btn small" id="ppPause">Pause Trading</button>
+          <button class="btn small" id="ppClose">Close Position</button>
+          <button class="btn-stop small" id="ppStop">Emergency Stop</button>
+          <button class="btn small" id="ppSettings">Settings</button>
         </div>
       </div>
-      <div class="sec-label">Account Overview</div>
-      <div class="panel">
-        <div class="pp-kpis" id="ppKpis"></div>
-        <div id="ppWarn"></div>
+      <div class="pp-kpis" id="ppKpis"></div>
+      <div id="ppWarn"></div>
+    </div>
+    <div class="pane-col">
+      <div class="pane" id="ppLive">
+        <div class="pane-head"><h2>Live Chart</h2><div class="ctrls"><div class="seg small" id="ppDays" role="group" aria-label="回看天数">
+          <button data-days="1">1 天</button><button data-days="3">3 天</button><button data-days="5" class="active">5 天</button><button data-days="10">10 天</button><button data-days="20">20 天</button></div></div></div>
+        <div class="pp-chart-wrap"><div class="pp-legend" id="ppLegend"></div><div id="ppChart" class="pp-chart"></div></div>
       </div>
-    </div>
-
-    <div class="block">
-      <div class="sec-head">
-        <h2>Live Chart</h2>
-        <div class="seg small" id="ppDays" role="group" aria-label="回看天数">
-          <button data-days="1">1 天</button><button data-days="3">3 天</button><button data-days="5" class="active">5 天</button><button data-days="10">10 天</button><button data-days="20">20 天</button></div>
-      </div>
-      <div class="panel pp-chart-wrap"><div class="pp-legend" id="ppLegend"></div><div id="ppChart" class="pp-chart"></div></div>
-    </div>
-
-    <div class="block twocol">
-      <div><div class="sec-label">Signal Monitor</div><div class="panel" id="ppSignal"></div></div>
-      <div><div class="sec-label">Current Position</div><div class="panel" id="ppPos"></div></div>
-    </div>
-    </div>
-
-    <div class="block">
-      <div class="sec-head">
-        <h2>Trade History</h2>
-        <div class="ctrls" id="ppExport" hidden><a class="btn small" href="/api/paper/export.xlsx" download>导出 Excel</a><a class="btn small" href="/api/paper/export.csv" download>导出 CSV</a></div>
-      </div>
-      <div class="panel scroll-x"><table class="grid" id="ppTrades">
+      <div class="pane" id="ppReview" data-tabs="trades perf backtest">
+        <div class="pane-head"><h2>复盘</h2><div class="seg small pane-tabs" role="tablist"><button role="tab" data-ptab="trades">交易记录</button><button role="tab" data-ptab="perf">绩效</button><button role="tab" data-ptab="backtest">回测</button></div>
+          <div class="ctrls" data-for="trades"><span class="ctrls" id="ppExport" hidden><a class="btn small" href="/api/paper/export.xlsx" download>导出 Excel</a><a class="btn small" href="/api/paper/export.csv" download>导出 CSV</a></span></div>
+          <div class="ctrls" data-for="perf"><div class="seg small" id="ppPerfMode"><button data-pm="current" class="active">当前执行方式</button><button data-pm="all">全部</button></div></div>
+          <div class="ctrls" data-for="backtest"><span class="tag" id="ppRec" hidden></span>
+            <label>交易日 <input class="input small num-in" type="number" id="ppBtDays" min="5" max="390" value="390"></label>
+            <button class="btn small" id="ppBtRun">运行回测</button></div>
+        </div>
+        <div class="pane-body" data-for="trades"><table class="grid" id="ppTrades">
         <thead><tr><th>入场时间</th><th>出场时间</th><th>方向</th><th>合约</th><th class="r">入场价</th><th class="r">出场价</th>
           <th class="r">盈亏（美元）</th><th class="r">收益率</th><th class="r">持仓时长</th><th>平仓原因</th><th>执行方式</th><th>状态</th></tr></thead>
         <tbody></tbody>
       </table></div>
-    </div>
-
-    <div class="block">
-      <div class="sec-head"><h2>Performance Analytics</h2>
-        <div class="seg small" id="ppPerfMode"><button data-pm="current" class="active">当前执行方式</button><button data-pm="all">全部</button></div></div>
-      <div class="panel"><div class="pp-kpis" id="ppPerfKpis"></div></div>
-      <div class="twocol" style="margin-top:14px">
-        <div><div class="sec-label">Equity Curve（累计盈亏，美元）</div><div class="panel"><div id="ppEquity" class="pp-equity"></div></div></div>
-        <div>
-          <div class="sec-label">Call vs Put</div><div class="panel scroll-x" id="ppSides"></div>
-          <div class="sec-label" style="margin-top:14px">不同交易时段（按入场时间，CT）</div><div class="panel scroll-x" id="ppBuckets"></div>
+        <div class="split" data-for="perf">
+          <div class="pp-kpis" id="ppPerfKpis"></div>
+          <div class="cols3">
+            <div class="half"><div class="subhead">Equity Curve（累计盈亏，美元）</div><div class="pane-body eq-body"><div id="ppEquity" class="pp-equity"></div></div></div>
+            <div class="half"><div class="subhead">Call vs Put</div><div class="pane-body" id="ppSides"></div></div>
+            <div class="half"><div class="subhead">不同交易时段（按入场时间，CT）</div><div class="pane-body" id="ppBuckets"></div></div>
+          </div>
         </div>
+        <div class="split" id="ppBt" data-for="backtest"></div>
       </div>
     </div>
-
-    <div class="block">
-      <div class="sec-head">
-        <h2>Backtesting<span class="tag" id="ppRec" hidden></span></h2>
-        <div class="ctrls"><label>交易日 <input class="input small num-in" type="number" id="ppBtDays" min="5" max="390" value="390"></label>
-          <button class="btn small" id="ppBtRun">运行回测</button></div>
-      </div>
-      <div id="ppBt"></div>
-    </div>
-
-    <div class="block">
-      <div class="sec-head"><h2>引擎日志</h2></div>
-      <div class="panel"><div class="log-list" id="ppLog"></div></div>
+    <div class="pane-col">
+      <div class="pane" id="ppSigPane"><div class="pane-head"><h2>Signal Monitor</h2></div><div class="pane-body" id="ppSignal"></div></div>
+      <div class="pane" id="ppPosPane"><div class="pane-head"><h2>Current Position</h2></div><div class="pane-body" id="ppPos"></div></div>
+      <div class="pane" id="ppLogPane"><div class="pane-head"><h2>引擎日志</h2></div><div class="pane-body" id="ppLog"></div></div>
     </div>
   </section>
 </main>
 
-<div class="popover" id="ratePop" role="dialog" aria-label="接口频率" hidden></div>
+<!-- status popover, opened from the nav; states that need action also show in #alertBar -->
+<section class="popover status" id="status" role="dialog" aria-label="状态与额度" tabindex="-1" hidden>
+  <div class="status-grid" id="statusGrid"></div>
+  <div class="status-row alertrow" id="rightLost" hidden>
+    <div class="msg"><strong>最高行情权限已被其他终端占用</strong></div>
+    <div class="acts"><button class="btn" id="btnRight">重新获取最高行情权限</button></div>
+  </div>
+  <div class="status-row" id="newsRow"></div>
+  <div class="status-row" id="notifyRow" hidden>
+    <div class="msg"><span>桌面通知未开启</span></div>
+    <div class="acts"><button class="btn small" id="btnNotify">开启桌面通知</button></div>
+  </div>
+  <div class="status-row" id="mockRow" hidden>
+    <div class="msg"><span class="tag dark">模拟模式</span></div>
+    <div class="acts">
+      <button class="btn small" data-mock="lose_quote_right">模拟：行情权限被抢占</button>
+      <button class="btn small" data-mock="disconnect">模拟：OpenD 断开</button>
+      <button class="btn small" id="btnMockPrice">模拟：设置标的价格</button>
+    </div>
+  </div>
+</section>
 <div class="scrim" id="scrim"></div>
 <div class="sheet" id="sheet" role="dialog" aria-modal="true" aria-labelledby="sheetTitle"></div>
 <div class="toasts" id="toasts" aria-live="polite"></div>

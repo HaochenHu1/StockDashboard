@@ -136,7 +136,7 @@ market:
   capital_flow_calls_per_cycle: 60   # codes per round (24 / 30 s for this page -> a round takes 1-2 min)
   capital_flow_method: constituents  # constituents (sum of constituents' net inflow) or etf_proxy
   min_flow_coverage_pct: 20          # list a sector only when its measured top 5 cover >= 20% of its eligible dollar volume
-  top_n_sectors: 5                   # rows in 涨幅最大 / 跌幅最大
+  top_n_sectors: 10                  # rows in 涨幅最大 / 跌幅最大
   top_n_flows: 10                    # rows in 净流入 / 净流出
   top_n_leaders: 5                   # rows in 板块领涨
   # US stocks only: China-themed plates (热门中概股, China's Terrific ...) are hidden, their members are treated as

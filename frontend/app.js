@@ -99,7 +99,7 @@ const S = {
   mode: "opend", quotes: {}, watchlist: [], subs: {}, subDeadline: {}, status: null,
   options: { underlyings: [], pinned: [] }, chains: {}, exps: {}, atm: {}, alerts: { rules: [], invalid: [], history: [] },
   trading: null, condTypes: {}, stockSubtypes: [], expanded: new Set(), details: {},
-  market: null, news: { events: [], earnings: [], settings: null }, sectorDetail: {}, mktExpanded: null,
+  market: null, news: { events: [], earnings: [], settings: null }, sectorDetail: {}, mktExpanded: null, sector: null, catalysts: {}, ratesOpen: false,
   newsFilter: { symbol: "", levels: "高,中", source: "" }, newsSources: new Set(), badge: 0,
 };
 
@@ -174,8 +174,8 @@ function renderStatus() {
   const busiest = rates.reduce((m, r) => (!m || r.used / r.max > m.used / m.max ? r : m), null);
   const count = (r) => `${r.used}/${r.max}${r.win}${r.queued ? ` 排队 ${r.queued}` : ""}`;
   const mk = (s.rate && s.rate.get_market_snapshot && s.rate.get_market_snapshot.consumers || {}).market;
-  setHTML($("#ratePop"), `<h4>当前 30 秒窗口</h4><div class="rates">${rates.map((r) => `<span>${r.name}${r.suffix}</span><b>${count(r)}</b>`).join("")}${
-    mk ? `<span>市场页快照</span><b>${mk.used}/${mk.cap}</b>` : ""}</div>`);
+  const ratesHTML = `<div class="rates"><span>当前 30 秒窗口</span><b></b>${rates.map((r) => `<span>${r.name}${r.suffix}</span><b>${count(r)}</b>`).join("")}${
+    mk ? `<span>市场页快照</span><b>${mk.used}/${mk.cap}</b>` : ""}</div>`;
   // only states that need attention get a second line
   const login = s.mode === "mock" || s.connection !== "connected" ? [] : [s.qot_logined ? "" : "行情未登录", s.trd_logined ? "" : "交易未登录"].filter(Boolean);
   const quota = (name, used, total) => `<div><div class="stat-v num"><small>${name}</small>${used ?? "—"} / ${total ?? "—"}</div>${meter(used, total)}</div>`;
@@ -184,7 +184,7 @@ function renderStatus() {
     <div class="stat"><div class="stat-k">行情权限</div><div class="stat-v">${facts([`美股 ${esc(s.us_qot_right || "—")}`, `期权 ${esc(s.us_option_qot_right || "—")}`])}</div>
       <div class="stat-s">美股市场：${esc(MARKET[s.market_us] || s.market_us || "—")}</div></div>
     <div class="stat"><div class="stat-k">订阅额度</div><div class="quota2">${quota("股票", q.stock_used, q.stock_total)}${quota("期权", q.option_used, q.option_total)}</div></div>
-    <div class="stat"><div class="stat-k">接口频率</div><button class="rate-btn" data-act="rates" aria-haspopup="dialog" aria-expanded="${!$("#ratePop").hidden}" title="查看全部接口">${busiest ? `${busiest.name} ${count(busiest)}` : "—"}${icon("chevron", 14)}</button></div>
+    <div class="stat"><div class="stat-k">接口频率</div><button class="rate-btn" data-act="rates" aria-expanded="${S.ratesOpen}" title="查看全部接口">${busiest ? `${busiest.name} ${count(busiest)}` : "—"}${icon("chevron", 14)}</button>${S.ratesOpen ? ratesHTML : ""}</div>
     <div class="stat"><div class="stat-k">时间</div><div class="stat-v num">美东 <span id="clkET">${fmtET.format(new Date())}</span></div></div>
     <div class="stat"><div class="stat-k">交易</div><div class="stat-v">${ENV[s.env] || s.env}<span class="tag ${s.auto_enabled ? "accent" : ""}">自动下单${s.auto_enabled ? "开" : "关"}</span></div>${s.trade_ready ? "" : `<div class="stat-s">交易连接未就绪</div>`}</div>`;
   const hadFocus = (document.activeElement && document.activeElement.dataset || {}).act === "rates";
@@ -192,16 +192,47 @@ function renderStatus() {
   if (hadFocus) $(".rate-btn").focus();
   const ns = s.news_sources || [];
   const secError = ((S.market && S.market.us_only || {}).china_sources || {}).sec_error;
+  const needEmail = secNeedsEmail();
   const fmtT = (t) => (t ? fmtET.format(new Date(t * 1000)) : "—");
   setHTML($("#newsRow"), `<div class="src-line"><span class="stat-k">资讯来源</span>${ns.map((x) => {
-    const ok = x.enabled && x.last_ok && !x.last_error;
-    const state = !x.enabled ? "已关闭" : x.last_error ? `<span class="err">错误</span>` : x.note ? esc(x.note) : x.last_ok ? `最近成功 ${fmtT(x.last_ok)}` : "等待首次轮询";
+    const ok = x.enabled && x.last_ok && !x.last_error && !(x.name === "sec" && needEmail);
+    const state = !x.enabled ? "已关闭" : x.last_error ? `<span class="err">错误</span>` : x.name === "sec" && needEmail ? `<button class="btn small" data-act="sec-email">填写邮箱</button>` : x.note ? esc(x.note) : x.last_ok ? `最近成功 ${fmtT(x.last_ok)}` : "等待首次轮询";
     const tip = [x.last_error ? `最近错误（美东 ${fmtT(x.error_at)}）：${x.last_error}` : "", x.note || ""].filter(Boolean).join("；");
     return `<span class="s" title="${esc(tip)}"><i class="dot ${ok ? "ok" : ""}"></i>${facts([esc(x.label), state], "in")}</span>`;
   }).join("")}${secError ? `<span class="s err">中概股名单：${esc(secError)}</span>` : ""}</div>`);
   $("#rightLost").hidden = !s.right_lost;
   $("#mockRow").hidden = s.mode !== "mock";
   $("#modeTag").textContent = s.mode === "mock" ? "模拟模式" : s.connection === "connected" ? "OpenD 实时" : "OpenD 未连接";
+  renderStatusSummary();
+}
+
+// SEC EDGAR is on but has no contact email yet
+function secNeedsEmail() {
+  const st = S.news.settings || {};
+  return !!(st.sources && st.sources.sec && st.sources.sec.enabled && !st.contact_email && !st.mock);
+}
+
+// nav button (dot and one-line title) and the alert bar for the two states that need action
+function renderStatusSummary() {
+  const s = S.status;
+  if (!s) return;
+  const down = s.connection === "disconnected", up = s.connection === "connected";
+  const notes = [];
+  if (up && s.mode !== "mock") { if (!s.qot_logined) notes.push("行情未登录"); if (!s.trd_logined) notes.push("交易未登录"); }
+  for (const x of s.news_sources || []) if (x.enabled && x.last_error) notes.push(`${x.label} 错误`);
+  if (((S.market && S.market.us_only || {}).china_sources || {}).sec_error) notes.push("中概股名单错误");
+  if (!("Notification" in window) || Notification.permission !== "granted") notes.push("桌面通知未开启");
+  const conn = down ? "OpenD 已断开" : up ? "OpenD 已连接" : "OpenD 连接中";
+  const bad = down || s.right_lost;
+  $("#statusBtn .dot").className = `dot ${bad ? "bad" : up && !notes.length ? "ok" : "warn"}`;
+  $("#statusBtn").title = [conn, s.right_lost ? "最高行情权限已被其他终端占用" : "", ...notes].filter(Boolean).join("，");
+  $("#alertMsg").textContent = down ? "OpenD 已断开，正在等待重新连接" : "最高行情权限已被其他终端占用";
+  $("#btnRight2").hidden = down;
+  $("#btnAlertStatus").hidden = !down;
+  if ($("#alertBar").hidden === !bad) return;
+  $("#alertBar").hidden = !bad;
+  document.documentElement.classList.toggle("has-alert", !!bad);
+  placeStatus();
 }
 
 function setNavConn(ok) {
@@ -209,20 +240,59 @@ function setNavConn(ok) {
   el.innerHTML = `<i class="dot ${ok ? "ok" : "wait"}"></i><span>${ok ? "看板已连接" : "看板连接断开，正在重连"}</span>`;
 }
 
-// 接口频率 popover: lives outside the status panel (which clips) and is refreshed by renderStatus
-function toggleRates(open) {
-  const pop = $("#ratePop"), btn = $(".rate-btn");
-  pop.hidden = !open || !btn;
-  if (btn) btn.setAttribute("aria-expanded", String(!pop.hidden));
+// status popover, anchored under the nav button (below the alert bar while that is shown)
+function placeStatus() {
+  const pop = $("#status");
   if (pop.hidden) return;
-  const r = btn.getBoundingClientRect();
-  pop.style.top = `${r.bottom + 8}px`;
-  pop.style.left = `${Math.max(12, Math.min(r.left, innerWidth - pop.offsetWidth - 12))}px`;
+  pop.style.top = `${$("#nav").getBoundingClientRect().bottom + 8}px`;
+  pop.style.left = `${Math.max(12, Math.min($("#statusBtn").getBoundingClientRect().left, innerWidth - pop.offsetWidth - 12))}px`;
 }
-document.addEventListener("click", (e) => { if (!e.target.closest("#ratePop, .rate-btn")) toggleRates(false); });
-document.addEventListener("keydown", (e) => { if (e.key === "Escape" && !$("#ratePop").hidden) { toggleRates(false); $(".rate-btn").focus(); } });
-addEventListener("scroll", () => toggleRates(false), { passive: true });
-addEventListener("resize", () => toggleRates(false));
+function toggleStatus(open) {
+  const pop = $("#status");
+  pop.hidden = !open;
+  $("#statusBtn").setAttribute("aria-expanded", String(open));
+  if (open) { placeStatus(); pop.focus({ preventScroll: true }); }
+}
+$("#statusBtn").addEventListener("click", () => toggleStatus($("#status").hidden));
+$("#btnAlertStatus").addEventListener("click", () => toggleStatus(true));
+// composedPath: a click inside may already have replaced its own target
+document.addEventListener("click", (e) => {
+  const inside = ["#status", "#statusBtn", "#btnAlertStatus"].some((s) => e.composedPath().includes($(s)));
+  if (!inside && !$("#status").hidden) toggleStatus(false);
+});
+document.addEventListener("keydown", (e) => {
+  if (e.key !== "Escape" || $("#status").hidden || $("#sheet").classList.contains("open")) return;
+  toggleStatus(false);
+  $("#statusBtn").focus();
+});
+addEventListener("resize", placeStatus);
+
+// pane tabs: [data-ptab] buttons switch the [data-for] parts of their pane; each pane remembers its tab
+function setPaneTab(id, tab) {
+  const pane = $(`#${id}`), own = pane.dataset.tabs.split(" ");
+  if (!own.includes(tab)) tab = own[0];
+  for (const el of $$("[data-for]", pane)) el.hidden = el.dataset.for !== tab;
+  for (const b of $$("[data-ptab]", pane)) { b.classList.toggle("active", b.dataset.ptab === tab); b.setAttribute("aria-selected", String(b.dataset.ptab === tab)); }
+  pane.dataset.tab = tab;
+  try { localStorage.setItem(`pane:${id}`, tab); } catch { /* private mode */ }
+  pane.dispatchEvent(new CustomEvent("panetab", { detail: tab }));
+}
+// 市场 below 2200px: 板块详情 and 新闻 are one pane, and the tab that is picked brings its half to the front
+function setMarketFront(id) {
+  $("#view-market").dataset.front = id;
+  try { localStorage.setItem("pane:market-front", id); } catch { /* private mode */ }
+}
+function pickPaneTab(b) {
+  const tab = b.dataset.ptab, pane = b.closest("[data-tabs]");
+  const owner = pane.dataset.tabs.split(" ").includes(tab) ? pane : $$("#view-market [data-tabs]").find((p) => p.dataset.tabs.split(" ").includes(tab));
+  setPaneTab(owner.id, tab);
+  if (owner.closest("#view-market")) setMarketFront(owner.id);
+}
+function initPanes() {
+  for (const p of $$("[data-tabs]")) setPaneTab(p.id, localStorage.getItem(`pane:${p.id}`));
+  setMarketFront(localStorage.getItem("pane:market-front") === "mktNews" ? "mktNews" : "mktDetail");
+}
+document.addEventListener("click", (e) => { const b = e.target.closest("[data-ptab]"); if (b) pickPaneTab(b); });
 
 // theme: dark is the default; charts and the heatmap watch data-theme themselves
 $("#btnTheme").addEventListener("click", () => {
@@ -580,6 +650,7 @@ function onAlert(a) {
 }
 function renderNotifyRow() {
   const row = $("#notifyRow");
+  renderStatusSummary();
   if (!("Notification" in window)) { row.hidden = false; row.querySelector(".msg span").textContent = "此浏览器不支持桌面通知"; $("#btnNotify").hidden = true; return; }
   if (Notification.permission === "granted") { row.hidden = true; return; }
   row.hidden = false;
@@ -597,25 +668,23 @@ function renderTrading() {
   const combo = t.combo || {};
   const comboZh = { unknown: "未检测", supported: "支持", unsupported: "不支持" }[combo.status] || combo.status;
   setHTML($("#tradeSwitches"), `
-    <div class="prow"><div class="lbl">自动下单总开关</div>
-      <div class="val"><button class="tg" role="switch" aria-checked="${t.auto_enabled}" data-act="auto" ${t.trade_ready ? "" : "disabled"} aria-label="自动下单总开关"></button></div></div>
-    <div class="prow"><div class="lbl">交易环境</div>
-      <div class="val"><div class="seg small">
-        <button class="${t.env === "SIMULATE" ? "active" : ""}" data-act="env" data-env="SIMULATE">模拟交易</button>
-        <button class="${t.env === "REAL" ? "active" : ""}" data-act="env" data-env="REAL">实盘交易</button></div></div></div>
+    <span class="ctl"><span>自动下单总开关</span><button class="tg" role="switch" aria-checked="${t.auto_enabled}" data-act="auto" ${t.trade_ready ? "" : "disabled"} aria-label="自动下单总开关"></button></span>
+    <span class="ctl"><span>交易环境</span><span class="seg small">
+      <button class="${t.env === "SIMULATE" ? "active" : ""}" data-act="env" data-env="SIMULATE">模拟交易</button>
+      <button class="${t.env === "REAL" ? "active" : ""}" data-act="env" data-env="REAL">实盘交易</button></span></span>
+    <span class="ctl"><i class="dot ${t.trade_ready ? "ok" : ""}"></i>交易连接${t.trade_ready ? "已就绪" : "未就绪"}</span>`);
+  setHTML($("#tradeAccount"), `
     <div class="prow"><div class="lbl">模拟账户</div><div class="val"><strong class="num">${esc(t.sim_account || "未找到")}</strong></div></div>
     <div class="prow"><div class="lbl">实盘账户</div>
       <div class="val"><select class="input small" data-chg="realacc" ${t.env === "REAL" ? 'disabled title="实盘交易中不能更换账户"' : ""}><option value="">请选择</option>${realOpts}</select></div></div>
     <div class="prow"><div class="lbl">组合单<small>${facts([esc(combo.message || ""), combo.paper_verified ? "已在模拟盘受理" : "未在模拟盘受理"])}</small></div>
-      <div class="val"><span class="tag ${combo.status === "supported" ? "accent" : ""}">${esc(comboZh)}</span></div></div>
-    <div class="prow"><div class="lbl">交易连接</div><div class="val">${t.trade_ready ? "已就绪" : "未就绪"}</div></div>`);
+      <div class="val"><span class="tag ${combo.status === "supported" ? "accent" : ""}">${esc(comboZh)}</span></div></div>`);
   const dv = t.daily || {};
   setHTML($("#tradeToday"), `
-    <div class="prow"><div class="lbl">自动开仓次数</div><div class="val"><strong class="num">${dv.entries ?? 0} / ${dv.max_orders ?? "—"}</strong></div></div>
-    <div class="prow"><div class="lbl">已实现盈亏</div><div class="val num ${dir(dv.realized)}">${usd(dv.realized)} 美元</div></div>
-    <div class="prow"><div class="lbl">未实现盈亏</div><div class="val num ${dir(dv.unrealized)}">${usd(dv.unrealized)} 美元</div></div>
-    <div class="prow"><div class="lbl">当日合计</div>
-      <div class="val"><strong class="num ${dir(dv.total)}">${usd(dv.total)} 美元</strong>${dv.loss_locked ? `<span class="tag dark">今日已锁定</span>` : ""}</div></div>`);
+    <span class="ctl"><span>今日自动开仓</span><b>${dv.entries ?? 0} / ${dv.max_orders ?? "—"}</b></span>
+    <span class="ctl"><span>已实现盈亏</span><b class="${dir(dv.realized)}">${usd(dv.realized)}</b></span>
+    <span class="ctl"><span>未实现盈亏</span><b class="${dir(dv.unrealized)}">${usd(dv.unrealized)}</b></span>
+    <span class="ctl"><span>当日合计（美元）</span><b class="${dir(dv.total)}">${usd(dv.total)}</b>${dv.loss_locked ? `<span class="tag dark">今日已锁定</span>` : ""}</span>`);
   const L = t.limits || {};
   setHTML($("#tradeLimits"), LIMITS.map(([k, label, unit]) =>
     `<div class="prow"><div class="lbl">${label}</div><div class="val"><strong class="num">${esc(L[k] ?? "—")}</strong> ${unit}</div></div>`).join(""));
@@ -903,7 +972,7 @@ async function emergencyStop(btn) {
 }
 $("#btnStop").addEventListener("click", (e) => emergencyStop(e.currentTarget));
 $("#btnStop2").addEventListener("click", (e) => emergencyStop(e.currentTarget));
-$("#btnRight").addEventListener("click", (e) => {
+for (const id of ["#btnRight", "#btnRight2"]) $(id).addEventListener("click", (e) => {
   const b = e.currentTarget; b.disabled = true;
   run(api("POST", "/api/status/quote_right").then((r) => toast(r.ok ? "info" : "error", r.ok ? `已发送请求。OpenD 返回：${r.text || "成功"}` : r.text))).finally(() => (b.disabled = false));
 });
@@ -940,7 +1009,8 @@ document.addEventListener("click", (e) => {
     return;
   }
   e.stopPropagation();
-  if (a === "rates") toggleRates($("#ratePop").hidden);
+  if (a === "rates") { S.ratesOpen = !S.ratesOpen; renderStatus(); }
+  else if (a === "sec-email") { toggleStatus(false); openSettings($("#statusBtn"), true); }
   else if (a === "sub") {
     const code = t.dataset.code, st = t.dataset.st;
     const sub = (S.subs[code] || {})[st];
@@ -1016,16 +1086,14 @@ $$("[data-mock]").forEach((b) => b.addEventListener("click", () => run(api("POST
 
 // tabs
 function showTab(tab) {
-  toggleRates(false);
+  toggleStatus(false);
   const btn = $(`#tabs button[data-tab="${tab}"]`);
   if (!$(`#view-${tab}`) || !btn || btn.hidden) tab = "stocks";
   for (const b of $$("#tabs button")) b.classList.toggle("active", b.dataset.tab === tab);
   for (const v of $$(".view")) v.hidden = v.id !== `view-${tab}`;
   localStorage.setItem("tab", tab);
-  document.body.classList.toggle("tab-heatmap", tab === "heatmap");   // full-screen heatmap, status panel hidden
-  // single-column layout: the status panel is shown only on these tabs (the wide layout keeps it as a sidebar)
-  document.body.classList.toggle("no-status", !["stocks", "analysis"].includes(tab));
-  if (tab === "market") { localStorage.setItem("mktSeen", String(Date.now() / 1000)); S.badge = 0; updateBadge(); }
+  document.body.classList.toggle("tab-heatmap", tab === "heatmap");   // full-screen heatmap
+  if (tab === "market") { linkSector(); localStorage.setItem("mktSeen", String(Date.now() / 1000)); S.badge = 0; updateBadge(); }
   // the heatmap widget lives only while its tab is shown: mounted on show, emptied on leave
   if (tab === "heatmap") { if (!$("#heatmapHost").firstChild) mountHeatmap($("#heatmapHost")); } else unmountHeatmap();
   if (tab === "options") for (const k of Object.keys(S.chains)) renderChain(k);   // center ATM now that it is visible
@@ -1035,6 +1103,7 @@ function showTab(tab) {
 $("#tabs").addEventListener("click", (e) => { const b = e.target.closest("button[data-tab]"); if (b) showTab(b.dataset.tab); });
 initAnalysis({ api, toast });
 initPaper({ api, toast, openSheet, closeSheet });
+initPanes();
 let wantTab = localStorage.getItem("tab") || "stocks";   // a hidden tab (个股分析 while off) falls back to 股票
 showTab(wantTab);
 
@@ -1049,8 +1118,11 @@ const money = (v) => {
 };
 const dollars = (v) => (!isNum(v) ? "—" : v >= 1e8 ? (v / 1e8).toFixed(2) + " 亿" : v >= 1e4 ? (v / 1e4).toFixed(0) + " 万" : String(Math.round(v)));
 
+const WIDE = matchMedia("(min-width: 1800px)");
+WIDE.addEventListener("change", () => renderMarket());
+
 function sectorRow(sec, kind, listId) {
-  const open = S.mktExpanded === `${listId}|${sec.code}`;
+  const open = !WIDE.matches && S.mktExpanded === `${listId}|${sec.code}`;   // the wide layout shows it in 板块详情
   let right;
   if (kind === "flow") {
     right = `<span class="v ${dir(sec.flow)}">${money(sec.flow)}</span><span class="m ${dir(sec.change_pct)}">${pctf(sec.change_pct)}</span>`;
@@ -1058,10 +1130,10 @@ function sectorRow(sec, kind, listId) {
     const ud = isNum(sec.up) ? facts([`涨 ${sec.up}`, `跌 ${sec.down}`]) : "—";
     right = `<span class="v ${dir(sec.change_pct)}">${pctf(sec.change_pct)}</span><span class="m">${ud}</span>`;
   }
-  const extra = kind === "flow" && isNum(sec.coverage)
-    ? `<small>${facts([`前 ${sec.covered}${sec.top && sec.covered < sec.top ? `/${sec.top}` : ""} 只`, `占成交额 ${sec.coverage}%`], "in")}</small>`
-    : sec.constituents ? `<small>${sec.constituents} 只</small>` : "";
-  let h = `<div class="mrow clickable" data-act="sector" data-list="${listId}" data-code="${esc(sec.code)}" title="点击查看成分股">
+  const cov = kind === "flow" && isNum(sec.coverage);
+  const extra = cov ? `<small>占成交额 ${sec.coverage}%</small>` : sec.constituents ? `<small>${sec.constituents} 只</small>` : "";
+  const tip = [sec.name, cov ? `按前 ${sec.covered}${sec.top && sec.covered < sec.top ? `/${sec.top}` : ""} 只成分股计算` : "", "点击查看成分股"].filter(Boolean).join("，");
+  let h = `<div class="mrow clickable ${S.sector === sec.code ? "sel" : ""}" data-act="sector" data-list="${listId}" data-code="${esc(sec.code)}" title="${esc(tip)}">
     <span class="nm">${esc(sec.name)}${extra}</span>${right}</div>`;
   if (open) h += `<div class="msub">${sectorDetailHTML(sec.code)}</div>`;
   return h;
@@ -1082,13 +1154,12 @@ function renderMarket() {
   if (!m) return;
   $$("#plateSet button").forEach((b) => b.classList.toggle("active", b.dataset.ps === m.plate_set));
   setHTML($("#benchStrip"), (m.benchmarks || []).map((x) => `<div class="bench-item" data-code="${esc(x.code)}">
-      <span class="code">${esc(short(x.code))}</span><span class="v">${fx(x.last)}</span><span class="p ${dir(x.change_pct)}">${pctf(x.change_pct)}</span></div>`).join("")
-    + `<div class="bench-edit"><button class="btn ghost small" data-act="bench-edit">编辑基准</button></div>`);
+      <span class="code">${esc(short(x.code))}</span><span class="v">${fx(x.last)}</span><span class="p ${dir(x.change_pct)}">${pctf(x.change_pct)}</span></div>`).join(""));
   const tn = m.top_n || { sectors: 5, flows: 10, leaders: 5 };
-  $("#lblGainers").textContent = `涨幅最大的 ${tn.sectors} 个板块`;
-  $("#lblLosers").textContent = `跌幅最大的 ${tn.sectors} 个板块`;
-  $("#lblInflow").textContent = `净流入最多的 ${tn.flows} 个板块`;
-  $("#lblOutflow").textContent = `净流出最多的 ${tn.flows} 个板块`;
+  $("#lblGainers").textContent = `涨幅前 ${tn.sectors}`;
+  $("#lblLosers").textContent = `跌幅前 ${tn.sectors}`;
+  $("#lblInflow").textContent = `净流入前 ${tn.flows}`;
+  $("#lblOutflow").textContent = `净流出前 ${tn.flows}`;
   $("#flowProxy").hidden = m.flow_method !== "etf_proxy";
   const sf = m.size_filter || {};
   const mc = $("#minCap"), md = $("#minDv");
@@ -1104,23 +1175,74 @@ function renderMarket() {
   setHTML($("#losers"), list(m.losers, "chg", noData ? waiting : "当前没有下跌的板块", "l"));
   setHTML($("#inflow"), list(m.inflow, "flow", m.updated && m.updated.flows ? "暂无净流入板块" : flowWait, "i"));
   setHTML($("#outflow"), list(m.outflow, "flow", m.updated && m.updated.flows ? "暂无净流出板块" : flowWait, "o"));
-  const rows = (m.leaders || []).map((l) => {
-    const cat = l.catalyst;
-    const catH = cat ? `<span class="catalyst">${cat.url ? `<a class="lnk" href="${esc(cat.url)}" target="_blank" rel="noopener noreferrer" title="${esc(cat.title)}">${esc(cat.title)}</a>` : esc(cat.title)}</span>` : `<span class="faint">—</span>`;
-    return `<tr data-code="${esc(l.code)}"><td>${esc(l.sector)}</td><td><span class="code">${esc(short(l.code))}</span> <span class="muted">${esc(l.name || "")}</span></td>
-      <td class="r ${dir(l.change_pct)}">${pctf(l.change_pct)}</td><td class="r">${fx(l.last)}</td><td class="r">${dollars(l.dollar_volume)}</td><td>${catH}</td></tr>`;
-  }).join("");
+  // one row per stock: a stock that leads several sectors lists them in one cell
+  const byStock = new Map();
+  for (const l of m.leaders || []) { const x = byStock.get(l.code); if (x) x.sectors.push(l.sector); else byStock.set(l.code, { ...l, sectors: [l.sector] }); }
+  const rows = [...byStock.values()].map((l) => `<tr data-code="${esc(l.code)}"><td>${stockName(l)}</td><td class="sectors">${l.sectors.map(esc).join("、")}</td>
+      <td class="r ${dir(l.change_pct)}">${pctf(l.change_pct)}</td><td class="r">${fx(l.last)}</td><td class="r">${dollars(l.dollar_volume)}</td><td class="cat">${catalystHTML(l.catalyst)}</td></tr>`).join("");
   setHTML($("#leaderTable tbody"), rows || `<tr><td colspan="6" class="empty">${m.loading ? "成分股加载中……" : "暂无达到规模门槛的领涨股"}</td></tr>`);
+  linkSector();
+  renderSector();
 }
 
-async function loadSector(code) {
+const stockName = (c) => `<span class="code">${esc(short(c.code))}</span>${c.name && c.name !== short(c.code) ? ` <span class="muted">${esc(c.name)}</span>` : ""}`;
+const catalystHTML = (c) => !c ? `<span class="faint">—</span>` : `<span class="catalyst" title="${esc(c.title)}">${c.url ? `<a class="lnk" href="${esc(c.url)}" target="_blank" rel="noopener noreferrer">${esc(c.title)}</a>` : esc(c.title)}</span>`;
+const inLists = (code, ...lists) => { for (const k of lists) { const x = ((S.market || {})[k] || []).find((r) => r.code === code); if (x) return x; } return null; };
+
+// 板块详情: the pane linked to 板块涨跌 and 资金流向
+function renderSector() {
+  const code = S.sector, d = S.sectorDetail[code];
+  const chg = inLists(code, "gainers", "losers", "inflow", "outflow"), flow = inLists(code, "inflow", "outflow");
+  const name = (chg && chg.name) || (d && d.name) || "";
+  setHTML($("#sectorHead"), !code ? "尚未选择板块" : `<b>${esc(name)}</b><span class="${dir(chg && chg.change_pct)}">${pctf(chg && chg.change_pct)}</span>
+    <span>净流向 ${flow ? `<span class="${dir(flow.flow)}">${money(flow.flow)}</span>` : `<span title="该板块不在净流入或净流出的前列，没有数据">—</span>`}</span>`);
+  const cats = { ...S.catalysts };
+  for (const l of (S.market && S.market.leaders) || []) if (l.catalyst) cats[l.code] = l.catalyst;
+  const list = ((d && d.constituents) || []).slice().sort((a, b) => (b.change_pct ?? -1e9) - (a.change_pct ?? -1e9));
+  setHTML($("#sectorTable tbody"), list.map((c) => `<tr data-code="${esc(c.code)}" ${c.passes ? "" : 'class="below" title="未达到规模门槛"'}><td>${stockName(c)}</td>
+    <td class="r"><span class="${dir(c.change_pct)}">${pctf(c.change_pct)}</span></td><td class="r">${fx(c.last)}</td><td class="r">${dollars(c.market_cap)}</td><td class="r">${dollars(c.dollar_volume)}</td><td class="cat">${catalystHTML(cats[c.code])}</td></tr>`).join("")
+    || `<tr><td colspan="6" class="empty">${!code ? "板块数据加载后显示成分股" : d ? "暂无成分股数据" : "正在加载成分股……"}</td></tr>`);
+}
+
+// Keep the linked pane filled while the tab is open: select the top gainer first, reload when the sector data moved on.
+let sectorStamp = null;
+function linkSector() {
+  const m = S.market;
+  if (!m || $("#view-market").hidden) return;
+  if (!S.sector) {
+    const first = [m.gainers, m.losers].map((a) => (a || [])[0]).find(Boolean);
+    if (!first || (m.loading && !first.constituents)) return;   // constituents are not loaded yet
+    selectSector(first.code, true);
+  } else if (sectorStamp !== sectorKey()) loadSector(S.sector, true);
+}
+const sectorKey = () => JSON.stringify([S.sector, (S.market.updated || {}).sectors, S.market.size_filter]);
+function selectSector(code, quiet = false) {
+  S.sector = code;
+  $$("#view-market .mrow.sel").forEach((r) => r.classList.remove("sel"));
+  loadSector(code, quiet);
+  renderMarket();
+}
+
+// newest story of the last 24 hours per stock, independent of the news filters
+async function loadCatalysts() {
+  const map = {};
+  for (const e of (await api("GET", "/api/news?hours=24&limit=500")).events || []) {
+    const link = (e.links || [])[0];
+    for (const s of e.symbols || []) if (!map[s]) map[s] = { title: e.title, url: link && link.url };
+  }
+  S.catalysts = map;
+}
+
+async function loadSector(code, quiet = false) {
+  sectorStamp = sectorKey();
+  loadCatalysts().then(renderSector).catch(() => {});
   try {
     S.sectorDetail[code] = await api("GET", `/api/market/sector/${encodeURIComponent(code)}`);
   } catch (e) {
+    if (quiet) return;   // a background reload keeps the last data
     S.sectorDetail[code] = { constituents: [] };
     toast("error", e.message);
   }
-  ["#gainers", "#losers", "#inflow", "#outflow"].forEach((s) => ($(s)._html = null));
   renderMarket();
 }
 
@@ -1190,9 +1312,6 @@ function eventHTML(e) {
 
 function renderNews() {
   renderNewsFilters();
-  const st = S.news.settings || {};
-  const secOn = st.sources && st.sources.sec && st.sources.sec.enabled;
-  $("#secEmailRow").hidden = !(secOn && !st.contact_email && !st.mock);
   const ev = S.news.events || [];
   setHTML($("#newsTimeline"), ev.length ? ev.map(eventHTML).join("") : `<div class="empty">暂无符合筛选条件的新闻。</div>`);
   const er = S.news.earnings || [];
@@ -1258,18 +1377,18 @@ async function openSettings(trigger, focusEmail = false) {
         .map((x) => [x[0].trim().toUpperCase(), x.slice(1).join("=").trim()])),
       keywords: { high: lines("#setHigh"), medium: lines("#setMed") }, notify_medium: on("notify_medium"), layer2_enabled: on("layer2"),
     };
-    try { S.news.settings = await api("PUT", "/api/news/settings", body); closeSheet(); toast("info", "设置已保存"); renderNews(); }
+    try { S.news.settings = await api("PUT", "/api/news/settings", body); closeSheet(); toast("info", "设置已保存"); renderNews(); renderStatus(); }
     catch (e) { $("#setErr", sh).textContent = e.message; }
   };
 }
 
 $("#btnSettings").addEventListener("click", (e) => openSettings(e.currentTarget));
-$("#btnSecEmail").addEventListener("click", (e) => openSettings(e.currentTarget, true));
 $("#btnMktRefresh").addEventListener("click", () => run(api("POST", "/api/market/refresh").then((r) => toast("info", r.message))));
 $("#plateSet").addEventListener("click", (e) => {
   const b = e.target.closest("button[data-ps]");
   if (!b || (S.market && S.market.plate_set === b.dataset.ps)) return;
   S.mktExpanded = null;
+  S.sector = null;
   run(api("POST", "/api/market/plate_set", { plate_set: b.dataset.ps }).then((m) => { S.market = m; renderMarket(); }));
 });
 ["#minCap", "#minDv"].forEach((sel) => $(sel).addEventListener("change", () => {
@@ -1291,9 +1410,9 @@ document.addEventListener("click", (e) => {
   if (t.dataset.act === "sector") {
     const c = t.dataset.code, key = `${t.dataset.list}|${c}`;
     S.mktExpanded = S.mktExpanded === key ? null : key;
-    ["#gainers", "#losers", "#inflow", "#outflow"].forEach((s) => ($(s)._html = null));
-    renderMarket();
-    if (S.mktExpanded) loadSector(c);
+    selectSector(c);
+    setPaneTab("mktDetail", "detail");
+    setMarketFront("mktDetail");
   } else if (t.dataset.act === "bench-edit") {
     openBenchEditor(t);
   }
@@ -1337,7 +1456,7 @@ async function boot() {
     .forEach((x) => { const el = $(x); if (el) el._html = null; });
   for (const el of $$("[data-chain]")) el.remove();
   ["#statusGrid", "#stockTable tbody", "#pinTable tbody", "#underlyings", "#ruleTable tbody", "#alertHistory",
-    "#tradeSwitches", "#tradeToday", "#tradeLimits", "#posTable tbody", "#orderTable tbody", "#logList"].forEach((s) => { const el = $(s); if (el) el._html = null; });
+    "#tradeSwitches", "#tradeToday", "#tradeAccount", "#sectorHead", "#sectorTable tbody", "#tradeLimits", "#posTable tbody", "#orderTable tbody", "#logList"].forEach((s) => { const el = $(s); if (el) el._html = null; });
   renderAll();
   for (const u of S.options.underlyings || []) loadExps(u.code);
   loadNews().catch(() => {});  // keep the user's 高/中/全部 filter across reconnects
@@ -1368,7 +1487,7 @@ function handle(m) {
     case "news_changed": scheduleNews(); break;
     case "news_alert": onNewsAlert(d); break;
     case "earnings": scheduleNews(); break;
-    case "news_settings": S.news.settings = d; renderNews(); break;
+    case "news_settings": S.news.settings = d; renderNews(); renderStatus(); break;
     case "analysis_progress": onAnalysisProgress(d); break;
     case "paper": case "paper_bar": case "paper_event": case "paper_backtest": case "paper_chart_reset":
       onPaperMessage(m.type, d); break;
