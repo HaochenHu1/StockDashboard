@@ -450,6 +450,17 @@ function renderChain(k) {
   tintChain(tb, underPrice(u));
   fillQuotes(tb);
   markMaxOI(tb);
+  centerATM(el, rows.length, isNum(underPrice(u)));
+}
+
+// Wide layout: the chain scrolls inside its panel. Center the ATM row once per chain, when its price is known and the
+// panel is visible, and again only if the number of rows changes, so the user's own scrolling is never undone.
+function centerATM(el, n, priced) {
+  const box = $(".scroll-x", el), row = $("tr.atm", el), head = $("thead", el);
+  if (!priced || !row || el._centered === n || box.scrollHeight <= box.clientHeight + 1) return;
+  const b = box.getBoundingClientRect(), r = row.getBoundingClientRect(), hh = head.offsetHeight;
+  box.scrollTop += r.top + r.height / 2 - (b.top + hh + (box.clientHeight - hh) / 2);
+  el._centered = n;
 }
 
 // call ITM when strike < underlying, put ITM when strike > underlying; ITM cells get the stronger tint
@@ -1012,11 +1023,12 @@ function showTab(tab) {
   for (const v of $$(".view")) v.hidden = v.id !== `view-${tab}`;
   localStorage.setItem("tab", tab);
   document.body.classList.toggle("tab-heatmap", tab === "heatmap");   // full-screen heatmap, status panel hidden
-  // the status panel at the top is shown only on these tabs
+  // single-column layout: the status panel is shown only on these tabs (the wide layout keeps it as a sidebar)
   document.body.classList.toggle("no-status", !["stocks", "analysis"].includes(tab));
   if (tab === "market") { localStorage.setItem("mktSeen", String(Date.now() / 1000)); S.badge = 0; updateBadge(); }
   // the heatmap widget lives only while its tab is shown: mounted on show, emptied on leave
   if (tab === "heatmap") { if (!$("#heatmapHost").firstChild) mountHeatmap($("#heatmapHost")); } else unmountHeatmap();
+  if (tab === "options") for (const k of Object.keys(S.chains)) renderChain(k);   // center ATM now that it is visible
   // Paper Trading: display only (the engine runs in the backend); load chart / history while shown
   if (tab === "paper") onPaperShow(); else onPaperHide();
 }

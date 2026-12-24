@@ -161,6 +161,7 @@
           <select class="input small" id="newsSource" aria-label="来源"><option value="">全部来源</option></select>
         </div>
       </div>
+      <div class="news-body">
       <div class="panel" id="secEmailRow" hidden><div class="status-row alertrow" style="border-top:none">
         <div class="msg"><strong>SEC EDGAR 需要联系邮箱</strong></div>
         <div class="acts"><button class="btn small" id="btnSecEmail">填写邮箱</button></div></div></div>
@@ -168,6 +169,7 @@
       <div class="panel" id="earnPanel"></div>
       <div class="sec-label" style="margin-top:18px">时间线</div>
       <div class="panel" id="newsTimeline"></div>
+      </div>
     </div>
   </section>
 
@@ -261,6 +263,7 @@
 
   <!-- paper trading: SPY 0DTE options, EMA9 / VWAP crossover on SPY 3-minute candles -->
   <section class="view" id="view-paper" hidden>
+    <div class="pp-first">
     <div class="block">
       <div class="sec-head">
         <h2>Paper Trading<span class="tag" id="ppTag">0DTE</span></h2>
@@ -291,6 +294,7 @@
     <div class="block twocol">
       <div><div class="sec-label">Signal Monitor</div><div class="panel" id="ppSignal"></div></div>
       <div><div class="sec-label">Current Position</div><div class="panel" id="ppPos"></div></div>
+    </div>
     </div>
 
     <div class="block">

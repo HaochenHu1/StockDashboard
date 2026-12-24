@@ -1,8 +1,12 @@
 /* ════════════════════════════════════════════════════════════════
    Dashboard styles. Two themes:
-     dark  (default)                  cool blue-tinted neutrals
+     dark  (default)                  Apple UIKit dark, grouped background set
+                                      (#000 page, #1C1C1E panels, #2C2C2E controls)
      light (:root[data-theme="light"]) Apple system light values
    The nav toggle sets data-theme on <html> and stores it in localStorage.
+
+   Two layouts: one column below 1800px; from 1800px the wide layout at the end of
+   this file (status sidebar, a grid per tab, panels that scroll internally).
 
    Layout, radius, spacing and motion come from design/apple_liquid_glass
    (tokens.css, served as /static/tokens.css). That file is light only, so
@@ -11,7 +15,7 @@
    Project-specific overrides (also in README):
    1. --up / --down appear only on change and P&L values and on error text.
       Labels, chips and backgrounds never use them (option chain: see 4).
-   2. Main container max-width 1440px instead of 1080px. Panels are solid with
+   2. Main container max-width 1440px instead of 1080px (2400px in the wide layout). Panels are solid with
       hairline dividers; glass only on the nav, popovers, toasts and sheets.
    3. Desktop data tables use compact controls (28–36px). Waived from the
       44px touch-target rule. No visible text below 12px.
@@ -23,13 +27,13 @@
   color-scheme: dark;
   --max-wide: 1440px;
   /* neutrals */
-  --bg: #1C2034;
-  --surface: #2A2E3E;
-  --surface-2: #33374D;                     /* chips, inactive pills, inputs */
-  --seg-active: #3B3F51;                    /* selected segment */
+  --bg: #000000;                           /* systemGroupedBackground */
+  --surface: #1C1C1E;                      /* secondarySystemGroupedBackground: panels */
+  --surface-2: #2C2C2E;                    /* tertiarySystemGroupedBackground: chips, inactive pills, inputs */
+  --seg-active: #3A3A3C;                   /* systemGray4: selected segment */
   --hover: rgba(255,255,255,0.04);
   --hover-2: rgba(255,255,255,0.10);        /* hover on a control that already has a fill */
-  --hairline: rgba(255,255,255,0.08);
+  --hairline: rgba(84,84,88,0.60);         /* separator */
   --chip: var(--surface-2);
   --track: var(--surface-2);
   --field: var(--surface-2);
@@ -41,36 +45,37 @@
   --text-4: var(--text-3);
   --faint: var(--text-3);
   /* accents */
-  --accent: #254DB0;
+  --accent: #0071E3;                       /* filled buttons: white text 4.7:1 */
   --accent-fill: var(--accent);             /* filled buttons with white text */
-  --accent-link: #5CB8FF;
+  --accent-link: #0091FF;                  /* systemBlue */
   --focus: #0091FF;
   --accent-tint: rgba(0,145,255,0.12);
   --accent-tint-2: rgba(255,255,255,0.03);
   --flash: rgba(0,145,255,0.26);
   --up: #30D158;
-  --down: #FF6165;
-  --destructive: #CC0E0E;
+  --down: #FF4245;
+  --destructive: #E9152D;
   --live: #30D158;
   /* materials and shadows */
-  --glass-nav: rgba(28,32,52,0.72);
-  --glass-pop: rgba(42,46,62,0.86);
+  --glass-nav: rgba(22,22,23,0.80);       /* apple.com dark nav */
+  --glass-pop: rgba(44,44,46,0.86);
   --scrim: rgba(0,0,0,0.45);
-  --sh-panel: inset 0 0 0 1px rgba(255,255,255,0.06), 0 8px 24px rgba(0,0,0,0.35);
+  --sh-panel: none;                       /* a shadow is invisible on black: panels use the surface step and --panel-line */
+  --panel-line: var(--hairline);
   --sh-overlay: inset 0 0 0 1px rgba(255,255,255,0.10), 0 24px 64px rgba(0,0,0,0.55);
   --sh-seg: inset 0 0 0 1px rgba(255,255,255,0.08);
   /* charts */
   --chart-vwap: #FFD600;
   --chart-ema: #0091FF;
   --chart-grid: rgba(255,255,255,0.06);
-  --chart-ema-text: #5CB8FF;                /* EMA9 as text */
+  --chart-ema-text: #0091FF;
   /* option chain */
   --chain-call: #30D158;                    /* 看涨 CALL header text */
-  --chain-put: #FF6165;                     /* 看跌 PUT header text */
+  --chain-put: #FF4245;                     /* 看跌 PUT header text */
   --chain-call-itm: rgba(48,209,88,0.16);   /* call in the money (strike < underlying) */
   --chain-call-otm: rgba(48,209,88,0.06);
-  --chain-put-itm: rgba(255,97,101,0.16);   /* put in the money (strike > underlying) */
-  --chain-put-otm: rgba(255,97,101,0.06);
+  --chain-put-itm: rgba(255,66,69,0.16);    /* put in the money (strike > underlying) */
+  --chain-put-otm: rgba(255,66,69,0.06);
   --chain-max-oi: rgba(255,214,0,0.20);     /* largest 未平仓 on each side */
   --chain-max-oi-label: #FFD600;
   --chain-atm: rgba(0,145,255,0.14);        /* ATM row overlay, drawn on top of the tints */
@@ -103,6 +108,8 @@
   --glass-nav: rgba(242,242,247,0.72);
   --glass-pop: rgba(255,255,255,0.88);
   --scrim: rgba(0,0,0,0.28);
+  --panel-line: transparent;
+  --destructive: #CC0E0E;
   --sh-panel: 0 1px 3px rgba(0,0,0,0.05), 0 14px 40px rgba(0,0,0,0.05);
   --sh-overlay: 0 2px 8px rgba(0,0,0,0.10), 0 30px 80px rgba(0,0,0,0.24);
   --sh-seg: 0 1px 3px rgba(0,0,0,0.12);
@@ -220,7 +227,8 @@ main.wrap { padding-top: 18px; padding-bottom: 64px; }
 .facts.in { display: inline-flex; }
 .sec-label { font-size: 12px; font-weight: 600; color: var(--text-2); letter-spacing: 0.06em; margin: 0 4px 10px; }
 .note { font-size: 12.5px; color: var(--text-2); margin: -2px 4px 12px; }
-.panel { background: var(--surface); border-radius: var(--r-panel); box-shadow: var(--sh-panel); overflow: hidden; }
+.panel { background: var(--surface); border-radius: var(--r-panel); box-shadow: var(--sh-panel); overflow: hidden;
+  outline: 1px solid var(--panel-line); outline-offset: -1px; }   /* an outline stays above sticky headers */
 .panel + .panel { margin-top: 14px; }
 .scroll-x { overflow-x: auto; }
 .empty { padding: 26px clamp(18px, 3vw, 24px); font-size: 13.5px; color: var(--text-2); }
@@ -638,7 +646,8 @@ table.grid td.wrap { white-space: normal; min-width: 220px; line-height: 1.5; }
 a.btn { text-decoration: none; }
 .heat-box { height: max(600px, calc(100vh - var(--nav-h) - 28px)); min-height: 600px; padding: 0; }
 /* heatmap tab: no status panel, edge-to-edge, fills the viewport below the tab bar */
-body.no-status #status { display: none; }
+@media (max-width: 1799.98px) { body.no-status #status { display: none; } }
+body.tab-heatmap #status { display: none; }
 body.tab-heatmap main.wrap { max-width: none; padding: 0; }
 body.tab-heatmap .heat-box { height: calc(100vh - var(--nav-h, 54px)); min-height: 0; border-radius: 0; box-shadow: none; }
 .heat-box .tradingview-widget-copyright { font-size: 12px; line-height: 32px; height: 32px; text-align: right; padding: 0 16px; color: var(--text-2); }
@@ -697,5 +706,118 @@ body.tab-heatmap .heat-box { height: calc(100vh - var(--nav-h, 54px)); min-heigh
   box-shadow: 0 1px 4px rgba(0,0,0,0.3); transition: left .3s var(--ease-out-quart); }
 .pbar .l, .pbar .r { position: absolute; top: 13px; font-size: 12px; color: var(--text-2); }
 .pbar .l { left: 0; } .pbar .r { right: 0; }
+.pp-first { display: contents; }   /* first screen of the wide layout */
 #ppLog .log-item { grid-template-columns: 70px 130px 1fr; }
 @media (max-width: 680px) { .pp-chart { height: 360px; } }
+
+/* ════════════════════════════════════════════════════════════════
+   Wide layout (1800px and wider): the status panel is a right sidebar and each
+   tab is a grid that fits one screen. Blocks are placed with grid lines; the DOM
+   order is the single-column order. Only panel bodies scroll.
+   ════════════════════════════════════════════════════════════════ */
+@media (min-width: 1800px) {
+  :root { --gap: 24px; --view-h: calc(100vh - var(--nav-h) - 1px - 36px); }   /* 1px nav border, 18px above and below */
+  .wrap { max-width: 2400px; padding-inline: clamp(24px, 2vw, 48px); }
+  body:not(.tab-heatmap) main.wrap { display: grid; grid-template-columns: minmax(0, 1fr) 360px; column-gap: var(--gap); align-items: start; padding-bottom: 18px; }
+  main.wrap > .view { grid-column: 1; grid-row: 1; min-width: 0; }
+
+  /* status sidebar */
+  #status { grid-column: 2; grid-row: 1; position: sticky; top: var(--nav-h); max-height: var(--view-h); overflow-y: auto; margin-bottom: 0; }
+  .status-grid { display: block; }
+  .status-grid .stat { display: grid; grid-template-columns: auto minmax(0, 1fr); align-items: center; gap: 2px 16px; padding: 12px 18px; }
+  .status-grid .stat + .stat { border-left: none; border-top: 1px solid var(--hairline); }
+  .status-grid .stat > :not(.stat-k) { grid-column: 2; justify-self: end; }
+  .status-grid .stat > .quota2 { justify-self: stretch; }
+  .status-grid .rate-btn { margin: -3px -8px -3px 0; }
+  .src-line { flex-direction: column; align-items: stretch; gap: 8px; width: 100%; }
+  .src-line .s > .facts { flex: 1; justify-content: space-between; }
+
+  /* shared: blocks are columns whose panel takes the overflow */
+  .view:not(#view-analysis) .block { padding-bottom: 0; min-width: 0; min-height: 0; display: flex; flex-direction: column; }
+  .panel { outline: none; border: 1px solid var(--panel-line); }   /* a border is never covered by a sticky header */
+  body.tab-heatmap .heat-box { border: none; }
+  .sec-head { flex: none; min-height: 36px; align-items: center; }
+  .sec-label { flex: none; }
+  .block > .panel, .twocol > div > .panel { min-height: 0; }
+  .block > .panel.scroll-x, .twocol > div > .panel, #alertHistory { overflow: auto; }
+  .log-list { max-height: none; }
+  .log-item .d { white-space: normal; }
+  .panel, .news-body, #chains, #chains .scroll-x { scrollbar-width: thin; }
+  .panel.scroll-x > table > thead, #chains thead { position: sticky; top: 0; z-index: 2; }
+  .panel.scroll-x > table > thead th, #chains thead th { background: var(--surface); }
+  .panel.scroll-x > table > thead tr:last-child th, #chains thead tr:last-child th { box-shadow: inset 0 -1px 0 var(--hairline); }
+  #chains thead th.strike { background: linear-gradient(var(--hover), var(--hover)), var(--surface); }
+  .prow { padding-top: 8px; padding-bottom: 8px; min-height: 46px; }
+
+  /* 股票 */
+  #view-stocks { height: var(--view-h); }
+  #view-stocks .block { flex: 1; }
+
+  /* 市场: the second row is split 1:1 and the third 1.2:1, hence the narrow middle column */
+  #view-market { height: var(--view-h); display: grid; gap: 20px var(--gap); grid-template-rows: auto fit-content(45%) minmax(0, 1fr);
+    grid-template-columns: calc(50% - var(--gap) / 2) calc((100% - var(--gap)) / 22 - var(--gap)) minmax(0, 1fr); }
+  #view-market .block:nth-child(1) { grid-area: 1 / 1 / 2 / 4; }
+  #view-market .block:nth-child(2) { grid-area: 2 / 1 / 3 / 2; }
+  #view-market .block:nth-child(3) { grid-area: 2 / 2 / 3 / 4; }
+  #view-market .block:nth-child(4) { grid-area: 3 / 1 / 4 / 3; }
+  #view-market .block:nth-child(5) { grid-area: 3 / 3 / 4 / 4; }
+  #view-market .twocol { flex: 0 1 auto; min-height: 0; gap: var(--gap); grid-template-rows: minmax(0, 1fr); align-items: stretch; }
+  #view-market .twocol > div { display: flex; flex-direction: column; min-width: 0; min-height: 0; }
+  #view-market .mrow { padding-top: 8px; padding-bottom: 8px; }
+  #view-market .block:nth-child(4) > .panel { flex: 1; }
+  .news-body { flex: 1; min-height: 0; overflow-y: auto; border-radius: var(--r-panel); }
+  .news-body > .sec-label { position: sticky; top: 0; z-index: 2; margin: 0 !important; padding: 6px 4px 8px; background: var(--bg); }
+
+  /* 期权 */
+  #view-options { height: var(--view-h); gap: 20px; }
+  #view-options .block:nth-child(1) { flex: none; }
+  #view-options .block:nth-child(1) > .panel { max-height: 412px; }   /* header + about 6 rows */
+  #view-options .block:nth-child(2) { flex: 1; }
+  #underlyings { flex: none; display: grid; grid-template-columns: repeat(auto-fit, minmax(440px, 1fr)); gap: 14px; max-height: 246px; overflow-y: auto; }
+  #underlyings .panel { margin-top: 0; min-width: 0; }
+  #chains { flex: 1; min-height: 0; display: flex; flex-direction: column; gap: 14px; overflow-y: auto; }
+  #chains > .panel { flex: 1 0 420px; max-height: 100%; margin-top: 0; display: flex; flex-direction: column; }
+  #chains .chain-head, #chains .chain-legend { flex: none; }
+  #chains .scroll-x { flex: 1; min-height: 0; overflow: auto; }
+
+  /* 提醒 */
+  #view-alerts { height: var(--view-h); display: grid; gap: var(--gap); grid-template: minmax(0, 1fr) / minmax(0, 1.6fr) minmax(0, 1fr); }
+  #view-alerts .block > .panel { flex: 1; }
+
+  /* 自动交易 */
+  #view-trading { height: var(--view-h); display: grid; gap: 20px var(--gap); grid-template-columns: repeat(6, minmax(0, 1fr)); grid-template-rows: auto auto minmax(0, 1fr); }
+  #view-trading .block { grid-column: span 3; }
+  #view-trading .block:nth-child(1) { grid-column: 1 / 3; }
+  #view-trading .block:nth-child(2) { grid-column: 3 / 7; display: grid; gap: var(--gap); }
+  #view-trading .block:nth-child(1) > .panel { margin-top: 29px; }     /* level with the panels beside it, which have a label */
+  #tradeLimits { display: grid; grid-template-columns: 1fr 1fr; }
+  #tradeLimits .prow:nth-child(2) { border-top: none; }
+  #tradeLimits .prow:nth-child(even) { border-left: 1px solid var(--hairline); }
+  #view-trading .block:nth-child(4) > .panel { flex: 1 1 0; }          /* the row is as tall as 硬性限制 */
+  #view-trading .block:nth-child(n+5) > .panel { flex: 1; overflow: auto; }
+
+  /* Paper Trading: the first screen is what is needed while trading */
+  #view-paper { display: grid; gap: var(--gap); grid-template-columns: repeat(2, minmax(0, 1fr)); align-items: start; }
+  .pp-first { grid-column: 1 / -1; min-height: var(--view-h); display: grid; gap: 20px var(--gap);
+    grid-template: auto minmax(484px, 1fr) / minmax(0, 2fr) minmax(0, 1fr); }
+  .pp-first .block:nth-child(1) { grid-column: 1 / -1; }
+  .pp-first .pp-chart-wrap { flex: 1; display: flex; flex-direction: column; }
+  .pp-first .pp-chart { flex: 1 1 0; height: auto; min-height: 420px; }
+  .pp-first .block:nth-child(3) { display: flex; flex-direction: column; align-items: stretch; gap: 14px; contain: size; overflow-y: auto; scrollbar-width: thin; }   /* contain: the chart row sets the height, this column scrolls if it needs more */
+  .pp-first .block:nth-child(3) > div { flex: none; }
+  .pp-first .prow { padding-top: 4px; padding-bottom: 4px; min-height: 35px; }
+  .pp-first .prow .lbl { flex-direction: row; flex-wrap: wrap; align-items: baseline; gap: 0 12px; font-size: 14px; }
+  .pp-first .sec-label { margin-bottom: 8px; }
+  #view-paper > .block > .panel.scroll-x, #view-paper > .block:last-child > .panel { max-height: 520px; overflow: auto; }
+}
+/* wide layout on narrower screens such as 1920px: tighter cells, stacked sub-columns */
+@media (min-width: 1800px) and (max-width: 2199.98px) {
+  table.grid:not(.chain) :is(th, td):not(:first-child) { padding-left: 7px; }
+  table.grid:not(.chain) :is(th, td):not(:last-child) { padding-right: 7px; }
+  #ruleTable td:nth-child(3) { min-width: 200px !important; }
+  .catalyst { display: block; max-width: 200px; }
+  .mrow .nm { white-space: normal; }
+  .mrow .nm small { display: block; margin-left: 0; }
+  .mrow .m { min-width: 64px; }
+  #view-paper > .block .twocol { grid-template-columns: minmax(0, 1fr); }
+}

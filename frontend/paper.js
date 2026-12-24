@@ -87,7 +87,7 @@ const areaOpts = () => ({ lineColor: C.ema, topColor: alpha(C.ema, 0.18), bottom
 function newChart(el) {
   const t = themeOpts();
   return window.LightweightCharts.createChart(el, {
-    ...t, autoSize: true,   // follows the container size (no feedback loop with the grid layout)
+    ...t, autoSize: true,   // the library puts a ResizeObserver on the host element
     timeScale: { ...t.timeScale, timeVisible: true, secondsVisible: false, rightOffset: 6 },
     crosshair: { mode: 0 }, handleScroll: true, handleScale: true,
   });
@@ -108,6 +108,7 @@ async function initChart() {
   }
   if (!eqChart) {
     eqChart = newChart($("#ppEquity"));
+    new ResizeObserver(() => eqChart.timeScale().fitContent()).observe($("#ppEquity"));   // autoSize resizes; this refits the curve
     eqLine = eqChart.addAreaSeries({ ...areaOpts(), lineWidth: 2, priceLineVisible: false });
     renderPerf();   // the trades may have arrived before the chart library
   }

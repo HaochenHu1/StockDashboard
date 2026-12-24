@@ -55,7 +55,7 @@ cd E:\炒股
 
 | 页面 | 功能 |
 |---|---|
-| 状态栏（常驻） | OpenD 连接状态、美股 / 美股期权行情权限、股票与期权订阅额度（已用 / 总数）、当前 30 秒窗口内最繁忙的限频接口（点击查看全部接口）、美东时间、交易环境与自动下单状态；最高行情权限被抢占时显示提示和“重新获取最高行情权限”按钮 |
+| 状态栏（窗口宽度 1800px 及以上时在右侧常驻，热力图除外；较窄时只在股票和个股分析页显示） | OpenD 连接状态、美股 / 美股期权行情权限、股票与期权订阅额度（已用 / 总数）、当前 30 秒窗口内最繁忙的限频接口（点击查看全部接口）、美东时间、交易环境与自动下单状态；最高行情权限被抢占时显示提示和“重新获取最高行情权限”按钮 |
 | 股票 | 输入任意美股代码（moomoo 格式，如 `US.QQQ`）加入自选；每行平时只显示已订阅的类型，鼠标悬停或键盘聚焦到该行时可勾选报价、逐笔、摆盘、1 分 K、5 分 K，勾选立即订阅、取消立即退订；不足 1 分钟的退订会显示剩余秒数并到期自动退订；显示最新价、涨跌额、涨跌幅、最高、最低、成交量、最近一根已完成的 5 分钟 K 线收盘价，以及盘前 / 盘后 / 夜盘价格和时段标签；点击行展开摆盘、逐笔和 K 线 |
 | 期权 | 输入标的后加载到期日，可多选；每个到期日显示 T 型报价表（中间为行权价，左看涨、右看跌，含买价、卖价、中间价、最新、成交量、未平仓、隐含波动率与希腊值），高亮最接近标的价格的行权价，可设置上下各 N 档；每个到期日可选“快照轮询”（不占额度，默认 5 秒，最快 1 秒）或“订阅”（占用期权额度）；点击合约旁的 + 固定到“期权自选” |
 | 市场 | 基准 ETF 行情条（默认 SPY、QQQ、TQQQ、DIA、SOXX，可编辑）；① 板块涨跌：涨幅、跌幅各前 5，点击展开成分股；② 资金流向：净流入、净流出各前 10；③ 板块领涨：领涨股涨幅最大的 5 个板块（只统计达到规模门槛的股票），附 24 小时内的催化新闻；④ 重要新闻：时间线（每条只标注 高 / 中 / 低）、未来 7 天财报、按标的 / 重要性 / 来源筛选。只显示美股相关资讯。各列表条数可在 `config.yaml` 的 `market.top_n_sectors` / `top_n_flows` / `top_n_leaders` 中修改。高重要性新闻到达时弹出桌面通知、播放提示音，并在“市场”标签上显示计数 |
@@ -288,7 +288,9 @@ Checked against Moomoo API Doc v10.12, the SDK source of `moomoo-api` 10.12.7208
 
 The dashboard has a **dark default theme** and a **light theme**. The sun button in the nav sets `data-theme` on `<html>` and stores the choice in `localStorage` (`theme`); without a stored choice the page is dark. Charts read their colors from the CSS variables and update on a switch, and the TradingView heatmap reloads with the matching `colorTheme`.
 
-Layout, radius, spacing and motion follow `design/apple_liquid_glass/` (MIT, LICENSE kept). Its `tokens.css` is served unchanged as `/static/tokens.css`, but it is light only, so both color sets are defined at the top of `frontend/app.css` and override it: cool blue-tinted neutrals in dark, Apple system light values in light. Sibling items sit on one solid panel with hairline dividers. Glass appears only on layers that overlap content: the sticky nav, popovers, toasts and modal sheets. All three `prefers-reduced-*` / `prefers-contrast` queries are supported.
+Layout, radius, spacing and motion follow `design/apple_liquid_glass/` (MIT, LICENSE kept). Its `tokens.css` is served unchanged as `/static/tokens.css`, but it is light only, so both color sets are defined at the top of `frontend/app.css` and override it. Dark uses the Apple UIKit dark grouped background set: `--bg` `#000000`, `--surface` `#1C1C1E` (panels), `--surface-2` `#2C2C2E` (chips, inputs), `--seg-active` `#3A3A3C`, `--accent` `#0071E3`, `--accent-link` `#0091FF`, `--up` `#30D158`, `--down` `#FF4245`, `--destructive` `#E9152D`. Panels stand out through the surface step and a hairline, without shadows. Light uses the Apple system light values. Sibling items sit on one solid panel with hairline dividers. Glass appears only on layers that overlap content: the sticky nav, popovers, toasts and modal sheets. All three `prefers-reduced-*` / `prefers-contrast` queries are supported.
+
+**Two layouts.** Below 1800px the page is one column, 1440px at most. From 1800px (`@media (min-width: 1800px)` at the end of `app.css`, designed for 2560 x 1305) the container is 2400px at most, the status panel becomes a 360px sticky sidebar on every tab except the heatmap, and each tab is a CSS grid that fits one screen. Panels scroll internally under sticky table headers, and an option chain opens with the ATM row centered. Paper Trading keeps its first screen for trading (overview, chart, signal, position) and scrolls to history, analytics, backtesting and the log. A generated stock analysis report also scrolls the page.
 
 Project-specific overrides:
 
@@ -296,7 +298,7 @@ Project-specific overrides:
 2. **Few filled controls**: at most one filled accent button per view. The emergency stop uses `--destructive`. In the light theme, buttons use `--accent-fill` (`#1E6EF4`) because white text on `#0088FF` is only 3.5:1.
 3. **No separator dots and no captions under headings**: facts on one line are spaced 12px apart (`.facts`), and a qualifier next to a title is a `.tag`.
 4. **Text**: nothing below 12px; table body 14px; section headings 22px. `--text-3` is for placeholders and disabled text only. All numbers use `tabular-nums`.
-5. **Wider container**: `max-width: 1440px` instead of 1080px. Dense desktop tables use 26–36px controls instead of 44px touch targets.
+5. **Wider container**: `max-width: 1440px` instead of 1080px (2400px in the wide layout). Dense desktop tables use 26–36px controls instead of 44px touch targets.
 6. **Option chain colors**: call columns have a green tint and put columns a red tint, stronger when in the money (call: strike < underlying; put: strike > underlying). The largest 未平仓 on each side among the displayed rows is yellow, bold and labelled 最大, with ties all marked. The strike column stays neutral, and the ATM row overlay and rules are drawn above the tints. All of these are the `--chain-*` variables, defined for both themes.
 
 ## Acceptance status
