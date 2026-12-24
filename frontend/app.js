@@ -99,7 +99,7 @@ const S = {
   mode: "opend", quotes: {}, watchlist: [], subs: {}, subDeadline: {}, status: null,
   options: { underlyings: [], pinned: [] }, chains: {}, exps: {}, atm: {}, alerts: { rules: [], invalid: [], history: [] },
   trading: null, condTypes: {}, stockSubtypes: [], expanded: new Set(), details: {},
-  market: null, news: { events: [], earnings: [], settings: null }, sectorDetail: {}, mktExpanded: null, sector: null, catalysts: {}, ratesOpen: false,
+  market: null, news: { events: [], earnings: [], settings: null }, sectorDetail: {}, mktExpanded: null, sector: null, catalysts: {}, newsOpen: new Set(), ratesOpen: false,
   newsFilter: { symbol: "", levels: "高,中", source: "" }, newsSources: new Set(), badge: 0,
 };
 
@@ -1288,6 +1288,17 @@ function renderNewsFilters() {
   $$("#newsLevel button").forEach((b) => b.classList.toggle("active", b.dataset.lv === S.newsFilter.levels));
 }
 
+// "moomoo资讯" and "moomoo 资讯" are one source: compared without whitespace, shown with a space between Latin and Chinese
+const spacedName = (s) => String(s || "").trim().replace(/([A-Za-z0-9])(?=[\u4e00-\u9fff])/g, "$1 ").replace(/([\u4e00-\u9fff])(?=[A-Za-z0-9])/g, "$1 ");
+function sourceNames(list) {
+  const m = new Map();
+  for (const s of list || []) {
+    const name = spacedName(s), key = name.replace(/\s+/g, "");
+    if (!m.has(key) || name.length > m.get(key).length) m.set(key, name);
+  }
+  return [...m.values()];
+}
+
 function eventHTML(e) {
   const dateOnly = e.time_precision === "date";
   const when = dateOnly
@@ -1297,16 +1308,20 @@ function eventHTML(e) {
   const title = first ? `<a class="hl" href="${esc(first.url)}" target="_blank" rel="noopener noreferrer">${esc(e.title)}</a>` : `<span class="hl">${esc(e.title)}</span>`;
   const why = [...(e.reasons || []), e.l2_reason ? `智能分类：${e.l2_reason}` : ""].filter(Boolean).join("；");
   const sec = (e.sec_items || []).map((x) => `<span>Item ${esc(x.item)} ${esc(x.zh)}</span>`).join("");
-  const links = (e.links || []).map((l) => `<a class="lnk" href="${esc(l.url)}" target="_blank" rel="noopener noreferrer" title="${esc(l.title)}">${esc(l.source)}</a>`).join("");
+  const all = e.links || [], open = S.newsOpen.has(e.id);
+  const link = (l, text) => `<a class="lnk" href="${esc(l.url)}" target="_blank" rel="noopener noreferrer" title="${esc(l.title)}">${esc(text)}</a>`;
+  const links = all.length < 2 ? "" : `<div class="links">${link(all[0], spacedName(all[0].source))}
+    <button class="txt-btn" data-act="news-more" data-id="${esc(e.id)}" aria-expanded="${open}">另外 ${all.length - 1} 条报道</button>
+    ${open ? `<ul class="links-more">${all.slice(1).map((l) => `<li>${link(l, l.title || `${spacedName(l.source)} ${(e.time_et || "").slice(5, 16)}`)}</li>`).join("")}</ul>` : ""}</div>`;
   return `<div class="tl" data-event="${esc(e.id)}">
     <div class="when">${when}</div>
     <div class="body">
       <div class="meta"><span class="lv ${LV_CLS[e.level] || "l"}" title="${esc(why || "无关键词命中")}">${esc(e.level)}</span>
-        ${(e.sources || []).map((x) => `<span>${esc(x)}</span>`).join("")}${e.count > 1 ? `<span>${e.count} 条相关报道已合并</span>` : ""}</div>
+        ${sourceNames(e.sources).map((x) => `<span>${esc(x)}</span>`).join("")}${e.count > 1 ? `<span>${e.count} 条相关报道已合并</span>` : ""}</div>
       ${title}
       ${e.summary_zh ? `<div class="zh">${esc(e.summary_zh)}</div>` : ""}
       ${sec ? `<div class="meta">${sec}</div>` : ""}
-      ${(e.links || []).length > 1 ? `<div class="links">${links}</div>` : ""}
+      ${links}
     </div></div>`;
 }
 
@@ -1413,6 +1428,12 @@ document.addEventListener("click", (e) => {
     selectSector(c);
     setPaneTab("mktDetail", "detail");
     setMarketFront("mktDetail");
+  } else if (t.dataset.act === "news-more") {
+    const id = t.dataset.id;   // kept in memory only, so a news refresh does not collapse the list
+    if (!S.newsOpen.delete(id)) S.newsOpen.add(id);
+    renderNews();
+    const b = $$('[data-act="news-more"]').find((x) => x.dataset.id === id);
+    if (b) b.focus({ preventScroll: true });
   } else if (t.dataset.act === "bench-edit") {
     openBenchEditor(t);
   }
