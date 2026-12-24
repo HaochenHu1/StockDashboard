@@ -1,11 +1,7 @@
-"""XSP level and 0DTE contract selection. Pure functions over OpenD snapshot records.
+"""0DTE contract selection and validation. Pure functions over OpenD snapshot records.
 
-OpenD cannot quote the XSP index itself (get_market_snapshot('US..XSP') answers
-"暂不支持美股指数", verified 2026-12-17), but the XSP option chain and option quotes
-are available. XSP options are European and cash settled, so for the 0DTE expiry
-put-call parity gives the index level with negligible carry:  S = K + C - P
-(mid prices of the call and put at the same strike). The level is taken from the
-three strikes closest to the money and averaged.
+New trades use same-day SPY ETF options; the strike is chosen from the SPY price itself, taken from a
+snapshot with a fresh OpenD source time (spot_problem). contract_problem checks root, expiry, side and strike.
 """
 from __future__ import annotations
 
@@ -13,8 +9,11 @@ import datetime as dt
 from decimal import ROUND_CEILING, ROUND_FLOOR, Decimal, InvalidOperation
 from typing import Any
 
+from ..gateway.base import parse_option_code
 from ..timeutil import ET
 
+SPY = "US.SPY"                   # root of every new trade, and the only one shown, counted, exported or replayed
+XSP = "US.XSP"                   # contracts used before 2026-12-22: only to warn about one that is still outstanding
 PENNY = Decimal("0.01")
 DEFAULT_QUOTE_MAX_AGE = 10.0     # seconds between the OpenD SOURCE timestamp and now
 FUTURE_SKEW = 5.0                # a source timestamp this far in the future is rejected too
@@ -84,6 +83,33 @@ def stale_problem(q: dict, sides: tuple[str, ...], now: float, max_age: float = 
     return None
 
 
+def spot_problem(px: float | None, ts: float | None, now: float, max_age: float = DEFAULT_QUOTE_MAX_AGE) -> str | None:
+    """None if the SPY price has a fresh OpenD source time."""
+    if px is None or px <= 0 or ts is None:
+        return "SPY 现价缺失或没有源时间戳"
+    if not -FUTURE_SKEW <= now - ts <= max_age:
+        return f"SPY 现价源时间戳相差 {now - ts:.0f} 秒（上限 {max_age:g} 秒），视为过期"
+    return None
+
+
+def option_root(code: Any) -> str | None:
+    """'US.SPY261222C680000' -> 'US.SPY', from the contract itself (never from the settings)."""
+    p = parse_option_code(str(code or ""))
+    return p["underlying"] if p else None
+
+
+def contract_problem(code: Any, day: str, side: Any, strike: Any) -> str | None:
+    """None if `code` is a SPY option expiring on `day` whose code agrees with the reported side and strike."""
+    p = parse_option_code(str(code or ""))
+    if not p or p["underlying"] != SPY:
+        return f"{code} 不是 SPY 期权"
+    if p["expiry"] != day:
+        return f"{code} 不是今日（{day}）到期"
+    if p["option_type"] != side or _f(strike) != p["strike"]:
+        return f"{code} 与行情返回的方向或行权价不一致"
+    return None
+
+
 def dec(v: Any) -> Decimal | None:
     try:
         return Decimal(str(v)) if v is not None else None
@@ -140,27 +166,6 @@ def spread_pct(q: dict) -> float | None:
     return (q["ask"] - q["bid"]) / m * 100
 
 
-def parity_level(quotes: list[dict], guess: float | None = None) -> float | None:
-    """XSP level from put-call parity on the strikes nearest the money."""
-    by: dict[float, dict[str, dict]] = {}
-    for q in quotes:
-        if q.get("strike") is None or q.get("type") not in ("CALL", "PUT"):
-            continue
-        by.setdefault(q["strike"], {})[q["type"]] = q
-    pairs = []
-    for k, d in by.items():
-        if "CALL" in d and "PUT" in d:
-            cm, pm = mid(d["CALL"]), mid(d["PUT"])
-            if cm is not None and pm is not None and cm > 0 and pm > 0:
-                pairs.append((k, k + cm - pm, abs(cm - pm)))
-    if not pairs:
-        return None
-    # nearest to the money = smallest |C - P|; average the three best estimates
-    pairs.sort(key=lambda x: x[2] if guess is None else abs(x[0] - guess))
-    best = pairs[:3]
-    return sum(x[1] for x in best) / len(best)
-
-
 def strikes(quotes: list[dict]) -> list[float]:
     return sorted({q["strike"] for q in quotes if q.get("strike") is not None})
 
@@ -182,7 +187,7 @@ def pick(quotes: list[dict], side: str, level: float, mode: str = "ATM", target_
             return None, f"{MODES[mode]} 超出已获取的行权价范围"
         k = ks[j]
         q = next(x for x in side_q if x["strike"] == k)
-        return q, f"{MODES[mode]}：XSP {level:.2f}，行权价 {k:g}"
+        return q, f"{MODES[mode]}：SPY {level:.2f}，行权价 {k:g}"
     if mode == "DELTA":
         cand = [q for q in side_q if q.get("delta") is not None]
         if not cand:

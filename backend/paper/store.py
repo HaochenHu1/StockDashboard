@@ -5,8 +5,11 @@ Tables
 * signals       every confirmed crossover and what the engine did with it (one trade per cross)
 * events        engine log shown in the UI
 * bars          OpenD candles cache (SPY K_3M) for warm-up, the chart and backtests
-* option_quotes recorded XSP 0DTE option snapshots (bid / ask / sizes / greeks) for replay
+* option_quotes recorded 0DTE option snapshots (bid / ask / sizes / greeks) for replay; `spy` = SPY price
 * kv            small engine state (e.g. the last processed bar)
+
+Rows recorded before 2026-12-22 belong to XSP options (trades, quotes, the xsp columns). They stay in the file
+unchanged; readers pass root="US.SPY" so that nothing shown, counted, exported or replayed includes them.
 """
 from __future__ import annotations
 
@@ -54,9 +57,18 @@ TRADE_COLS = ["id", "mode", "side", "code", "strike", "expiry", "qty", "status",
               "exit_fees", "exit_reason", "spy_exit", "pnl", "pnl_pct", "max_pct", "min_pct", "note",
               "created_ts", "updated_ts",
               # added later (ALTER TABLE ADD COLUMN; old rows keep NULL and are interpreted as legacy)
-              "pnl_gross", "pnl_net", "fees_status", "exit_seq", "exit_filled_qty"]
+              "pnl_gross", "pnl_net", "fees_status", "exit_seq", "exit_filled_qty",
+              # bounded entry repricing: created_ts = first submit, entry_limit = latest limit, entry_orders = JSON
+              # list of every entry order (leg, id, limit, ts), entry_abort = "kind:reason"
+              "entry_seq", "entry_first_limit", "entry_first_bid", "entry_leg_ts", "entry_deadline",
+              "entry_abort", "entry_orders",
+              # trend-assisted stop (stops.py): the one grace window, grace_end = "kind:reason"
+              "grace_start", "grace_deadline", "grace_bar", "grace_end", "grace_end_ts"]
 MIGRATE_COLS = {"pnl_gross": "REAL", "pnl_net": "REAL", "fees_status": "TEXT", "exit_seq": "INTEGER",
-                "exit_filled_qty": "REAL"}
+                "exit_filled_qty": "REAL", "entry_seq": "INTEGER", "entry_first_limit": "REAL",
+                "entry_first_bid": "REAL", "entry_leg_ts": "REAL", "entry_deadline": "REAL", "entry_abort": "TEXT",
+                "entry_orders": "TEXT", "grace_start": "REAL", "grace_deadline": "REAL", "grace_bar": "TEXT",
+                "grace_end": "TEXT", "grace_end_ts": "REAL"}
 ACTIVE_STATUSES = ("entry_pending", "open", "exit_pending", "unresolved")
 
 
@@ -90,13 +102,17 @@ class PaperStore:
         self._x(f"INSERT OR REPLACE INTO trades ({','.join(cols)}) VALUES ({','.join('?' * len(cols))})",
                 [t[c] for c in cols])
 
-    def trades(self, limit: int = 2000, statuses: tuple[str, ...] | None = None) -> list[dict]:
+    def trades(self, limit: int = 2000, statuses: tuple[str, ...] | None = None, root: str | None = None) -> list[dict]:
+        """Newest first. root = "US.SPY": only options of that underlying (filtered before the limit)."""
+        where, args = [], []
         if statuses:
-            q = f"SELECT * FROM trades WHERE status IN ({','.join('?' * len(statuses))}) ORDER BY created_ts DESC LIMIT ?"
-            rows = self._x(q, [*statuses, limit])
-        else:
-            rows = self._x("SELECT * FROM trades ORDER BY created_ts DESC LIMIT ?", [limit])
-        return [dict(r) for r in rows]
+            where.append(f"status IN ({','.join('?' * len(statuses))})")
+            args += statuses
+        if root:
+            where.append("code GLOB ?")
+            args.append(root + "[0-9]*")
+        cond = f"WHERE {' AND '.join(where)} " if where else ""
+        return [dict(r) for r in self._x(f"SELECT * FROM trades {cond}ORDER BY created_ts DESC LIMIT ?", [*args, limit])]
 
     def active_trade(self) -> dict | None:
         r = self._x(f"SELECT * FROM trades WHERE status IN ({','.join('?' * len(ACTIVE_STATUSES))}) "
@@ -113,9 +129,18 @@ class PaperStore:
                 [s["time_key"], s["side"], s.get("close"), s.get("ema_prev"), s.get("vwap_prev"), s.get("ema"),
                  s.get("vwap"), s.get("action"), s.get("reason"), s.get("trade_id"), time.time()])
 
-    def signals(self, since_key: str = "", limit: int = 500) -> list[dict]:
-        return [dict(r) for r in self._x("SELECT * FROM signals WHERE time_key>=? ORDER BY time_key DESC LIMIT ?",
-                                         [since_key, limit])]
+    def signals(self, since_key: str = "", limit: int = 500, root: str | None = None, hide: str = "") -> list[dict]:
+        """Newest first. root: without signals that led to a trade in another underlying; hide: without signals
+        whose reason contains this text."""
+        cond, args = "time_key>=?", [since_key]
+        if root:
+            cond += " AND COALESCE(trade_id,'') NOT IN (SELECT id FROM trades WHERE code NOT GLOB ?)"
+            args.append(root + "[0-9]*")
+        if hide:
+            cond += " AND instr(COALESCE(reason,''), ?) = 0"
+            args.append(hide)
+        return [dict(r) for r in self._x(f"SELECT * FROM signals WHERE {cond} ORDER BY time_key DESC LIMIT ?",
+                                         [*args, limit])]
 
     # ---------------------------------------------------------------- events
     def add_event(self, level: str, kind: str, text: str, ct: str, data: Any = None) -> dict:
@@ -124,9 +149,14 @@ class PaperStore:
                       [ts, ct, level, kind, text, json.dumps(data, ensure_ascii=False, default=str) if data else None])
         return {"id": cur.lastrowid, "ts": ts, "ct": ct, "level": level, "kind": kind, "text": text}
 
-    def events(self, limit: int = 200) -> list[dict]:
-        return [dict(r) for r in self._x("SELECT id, ts, ct, level, kind, text FROM events ORDER BY id DESC LIMIT ?",
-                                         [limit])]
+    def events(self, limit: int = 200, hide: str = "", keep: Iterable[str] = ()) -> list[dict]:
+        """Newest first. hide: without events containing this text, unless they also contain one of `keep`."""
+        cond, args = "", []
+        if hide:
+            args = [hide, *keep]
+            cond = f"WHERE instr(text, ?) = 0{' OR instr(text, ?) > 0' * (len(args) - 1)} "
+        return [dict(r) for r in self._x(f"SELECT id, ts, ct, level, kind, text FROM events {cond}ORDER BY id DESC LIMIT ?",
+                                         [*args, limit])]
 
     # ------------------------------------------------------------------ bars
     def put_bars(self, code: str, ktype: str, bars: Iterable[dict]) -> int:
@@ -159,14 +189,18 @@ class PaperStore:
                 self._db.executemany("INSERT INTO option_quotes VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)", rows)
                 self._db.execute("COMMIT")
 
-    def quote_days(self) -> list[str]:
-        return [r[0] for r in self._x("SELECT DISTINCT day FROM option_quotes ORDER BY day")]
+    # `root` = "US.SPY": the digit after it keeps longer symbols out
+    def quote_days(self, root: str) -> list[str]:
+        return [r[0] for r in self._x("SELECT DISTINCT day FROM option_quotes WHERE code GLOB ? ORDER BY day",
+                                      [root + "[0-9]*"])]
 
-    def quotes_of_day(self, day: str) -> list[dict]:
-        return [dict(r) for r in self._x("SELECT * FROM option_quotes WHERE day=? ORDER BY ts", [day])]
+    def quotes_of_day(self, day: str, root: str) -> list[dict]:
+        return [dict(r) for r in self._x("SELECT * FROM option_quotes WHERE day=? AND code GLOB ? ORDER BY ts",
+                                         [day, root + "[0-9]*"])]
 
-    def quote_stats(self) -> dict:
-        r = self._x("SELECT COUNT(*), COUNT(DISTINCT day), MIN(ts), MAX(ts) FROM option_quotes").fetchone()
+    def quote_stats(self, root: str) -> dict:
+        r = self._x("SELECT COUNT(*), COUNT(DISTINCT day), MIN(ts), MAX(ts) FROM option_quotes WHERE code GLOB ?",
+                    [root + "[0-9]*"]).fetchone()
         return {"rows": r[0], "days": r[1], "first": r[2], "last": r[3]}
 
     # -------------------------------------------------------------------- kv

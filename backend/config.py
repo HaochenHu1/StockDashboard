@@ -70,17 +70,19 @@ DEFAULTS: dict[str, Any] = {
     "mock": {"kline_5m_seconds": 300, "kline_3m_seconds": 180, "combo_supported": True},
     "paper_trading": {
         "execution": "official",            # official = moomoo paper account (TrdEnv.SIMULATE); local = local fills
-        "signal_code": "US.SPY", "option_underlying": "US..XSP",
+        "signal_code": "US.SPY",            # signals; the options traded are always same-day SPY ETF options
         "select_mode": "ATM",               # ATM | ITM1 | OTM1 | OTM2 | DELTA | PREMIUM
         "target_delta": 0.50, "target_premium": 1.00, "max_spread_pct": 10.0,
         "take_profit_pct": 20.0, "stop_loss_pct": 20.0,
+        "stop_mode": "trend",               # trend = one grace window of at most 180 s + hard stop; fixed = at once
         "ema_exit": False,                  # original video exit (EMA9 crosses back over VWAP); off by default
         "trailing_stop": {"enabled": False, "activate_pct": 10.0, "trail_pct": 5.0},
         "monitor_start_ct": "08:30", "entry_cutoff_ct": "14:50", "force_close_ct": "14:55",
         "entry_timeout_sec": 15, "exit_reprice_sec": 3,
+        "entry_chase": {"enabled": False},  # bounded entry repricing, opt-in; limits are constants in paper/chase.py
         "local_sim": {"slippage_ticks": 1, "commission_per_contract": 0.65, "starting_cash": 100000.0},
         "record_quotes": {"enabled": True, "interval_sec": 10, "strikes_each_side": 8},
-        "warmup_days": 10, "chart_days": 5, "backtest_days": 390, "xsp_per_spy": 1.0014,
+        "warmup_days": 10, "chart_days": 5, "backtest_days": 390,
     },
     "market": {"plate_set": "INDUSTRY", "benchmarks": ["US.SPY", "US.QQQ", "US.TQQQ", "US.DIA", "US.SOXX"],
                "min_market_cap_usd": 2e9, "min_dollar_volume_usd": 2e7, "refresh_sec": 60,

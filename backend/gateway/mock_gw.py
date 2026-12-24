@@ -236,7 +236,7 @@ class MockGateway(Gateway):
     def _expirations(self, code: str) -> list[str]:
         today = now_et()
         start = today.date() if today.time() < dt.time(16) else today.date() + dt.timedelta(days=1)
-        if code == "US..XSP" and today.weekday() < 5:
+        if code in ("US.SPY", "US..XSP") and today.weekday() < 5:
             start = today.date()   # mock Paper Trading runs around the clock: keep a 0DTE expiry all day
         out: set[dt.date] = set()
         d = start

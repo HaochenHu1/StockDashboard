@@ -21,8 +21,8 @@ from backend.paper.analytics import stats, with_pnl_basis
 from backend.paper.backtest import replay_day, spy_direction
 from backend.paper.broker import BrokerError, remark_for
 from backend.paper.calendar import CT, Session, build_session, ct_str
-from backend.paper.selector import (check_tradable, parity_level, pick, quote_of, side_problem, sl_price, src_ts,
-                                    stale_problem, tp_price)
+from backend.paper.selector import (check_tradable, pick, quote_of, side_problem, sl_price, src_ts, stale_problem,
+                                    tp_price)
 from backend.paper.store import PaperStore
 from backend.timeutil import now_et
 
@@ -173,16 +173,15 @@ def chain(level=716.9):
         intrinsic_c, intrinsic_p = max(level - k, 0), max(k - level, 0)
         c = intrinsic_c + 0.8
         p = intrinsic_p + 0.8
-        out += [{"code": f"C{k}", "type": "CALL", "strike": float(k), "bid": round(c - 0.03, 2), "ask": round(c + 0.03, 2),
+        out += [{"code": f"US.SPY261216C{k}000", "type": "CALL", "strike": float(k), "bid": round(c - 0.03, 2), "ask": round(c + 0.03, 2),
                  "ask_vol": 10, "delta": max(0.05, min(0.95, 0.5 + (level - k) * 0.1))},
-                {"code": f"P{k}", "type": "PUT", "strike": float(k), "bid": round(p - 0.03, 2), "ask": round(p + 0.03, 2),
+                {"code": f"US.SPY261216P{k}000", "type": "PUT", "strike": float(k), "bid": round(p - 0.03, 2), "ask": round(p + 0.03, 2),
                  "ask_vol": 10, "delta": -max(0.05, min(0.95, 0.5 - (level - k) * 0.1))}]
     return out
 
 
-def test_parity_level_and_pick_modes():
+def test_pick_modes():
     qs = chain(716.9)
-    assert parity_level(qs) == pytest.approx(716.9, abs=0.02)
     assert pick(qs, "CALL", 716.9, "ATM")[0]["strike"] == 717
     assert pick(qs, "CALL", 716.9, "ITM1")[0]["strike"] == 716
     assert pick(qs, "CALL", 716.9, "OTM2")[0]["strike"] == 719
@@ -242,14 +241,14 @@ def test_replay_fixed_exit_uses_recorded_bid():
         ts = (t0 + dt.timedelta(seconds=10 * k)).strftime("%Y-%m-%d %H:%M:%S")
         bump = 0.05 * k
         for q in chain(716.9):
-            q2 = dict(q, ts=ts, xsp=716.9)
-            if q["code"] in ("C717", "P717"):
+            q2 = dict(q, ts=ts, spy=716.9)
+            if q["strike"] == 717:
                 q2["bid"], q2["ask"] = round(q["bid"] + bump, 2), round(q["ask"] + bump, 2)
             quotes.append(q2)
     cfg = {"take_profit_pct": 20, "stop_loss_pct": 20, "select_mode": "ATM", "max_spread_pct": 10,
            "local_sim": {"slippage_ticks": 0, "commission_per_contract": 0}}
     tr = replay_day(day, bars, quotes, build_session(dt.date.fromisoformat(day), "WHOLE"), cfg, "fixed")
-    assert tr and tr[0]["code"] in ("C717", "P717")
+    assert tr and tr[0]["strike"] == 717
     first = tr[0]
     assert first["exit_reason"].startswith("止盈")
     assert first["pnl_pct"] >= 20                       # the recorded bid past the threshold, not exactly 20 %
@@ -296,9 +295,8 @@ def steady(gw):
 
     The mock prices 0DTE options with Black-Scholes, so late in the day (or after 16:00 ET) ATM
     premiums collapse to a few cents and a 0.01 tick is > 10 % of the mid: entries were then
-    rejected depending on the wall clock. Here every contract is lifted by 1.00 (call - put, and
-    so the put-call-parity XSP level, is unchanged) with a fixed 0.02 half-spread (<= 4 %), sizes of
-    50 and a fresh source timestamp. `over[code]` replaces fields for one contract."""
+    rejected depending on the wall clock. Here every contract is lifted by 1.00 with a fixed 0.02
+    half-spread (<= 4 %), sizes of 50 and a fresh source timestamp. `over[code]` replaces fields for one contract."""
     orig = gw._option_quote
     over: dict = {}
 
@@ -402,7 +400,7 @@ def test_paper_trade_round_trip_take_profit(client, execution):
     eng.last_push = time.time()
     run(client, eng._enter(_signal(eng, "CALL")))
     t = eng.trade
-    assert t and t["code"].startswith("US.XSP") and t["side"] == "CALL" and t["qty"] == 1
+    assert t and t["code"].startswith("US.SPY") and t["side"] == "CALL" and t["qty"] == 1
     assert "C" in t["code"][-10:]
     # the duplicate signal is refused while a position exists
     run(client, eng._enter(_signal(eng, "PUT")))
@@ -647,7 +645,9 @@ def test_same_tick_stop_loss_and_forced_exit_partial_delayed_single_sell(client)
     row = next(r for r in eng.db.trades(10) if r["id"] == t["id"])
     assert row["status"] == "closed" and row["exit_filled_qty"] == 2 and row["exit_price"] == 0.70
     assert row["pnl_gross"] == -60.0 and row["pnl_net"] is None and row["fees_status"] == "unknown"
-    assert sum(s["qty"] for s in sells(sent)) == 2
+    # submitted 2, then the remaining 1; what counts is that exactly the 2 held contracts were SOLD
+    assert [s["qty"] for s in sells(sent)] == [2, 1]
+    assert sum(o["dealt_qty"] for o in gw._orders.values() if o["trd_side"] == "SELL") == 2
 
 
 # ------------------------------------------------------------- stale quotes
@@ -718,6 +718,7 @@ def test_stale_quotes_block_entry_and_exit_without_invented_fills(client):
 # ------------------------------------------------------- UI and logic share the penny levels
 def test_penny_levels_ui_and_logic_agree(client):
     eng = client.app_state.paper
+    client.put("/api/paper/settings", json={"stop_mode": "fixed"}, headers=H)     # the baseline rule
     stop_loop(client)
     set_session(eng)
     code = call_code(client)
@@ -744,4 +745,5 @@ def test_backtest_job_mock(client):
         client.get("/api/paper/backtest").json()), timeout=60)
     assert res["status"] == "done", res
     assert res["days"] >= 15 and "不是期权收益" in res["spy"]["label"]
-    assert "stats_points" in res["spy"] and "replay" in res
+    assert "stats_points" in res["spy"] and res["replay"]["symbol"] == "SPY"
+    assert "XSP" not in str(res) and "replay_xsp" not in res

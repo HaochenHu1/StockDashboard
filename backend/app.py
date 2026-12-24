@@ -284,7 +284,7 @@ def create_app(config_path: Path, mock: bool, base_dir: Path, port: int,
     async def stock_analysis_settings():
         return state.analysis.settings()
 
-    # Paper Trading tab (XSP 0DTE, EMA9 / VWAP). The engine runs in the backend; these only read or command it.
+    # Paper Trading tab (SPY 0DTE, EMA9 / VWAP). The engine runs in the backend; these only read or command it.
     @app.get("/api/paper")
     async def paper_state():
         return state.paper.view()
@@ -299,7 +299,7 @@ def create_app(config_path: Path, mock: bool, base_dir: Path, port: int,
 
     @app.get("/api/paper/events")
     async def paper_events(limit: int = 200):
-        return {"events": state.paper.db.events(max(1, min(limit, 1000)))}
+        return {"events": state.paper.events_view(max(1, min(limit, 1000)))}
 
     @app.post("/api/paper/start")
     async def paper_start():

@@ -258,11 +258,11 @@
     </div>
   </section>
 
-  <!-- paper trading: XSP 0DTE, EMA9 / VWAP crossover on SPY 3-minute candles (engine runs in the backend) -->
+  <!-- paper trading: SPY 0DTE options, EMA9 / VWAP crossover on SPY 3-minute candles -->
   <section class="view" id="view-paper" hidden>
     <div class="block">
       <div class="sec-head">
-        <div><h2>Paper Trading · XSP 0DTE</h2><div class="sub" id="ppSub">信号：SPY 3 分钟K线 EMA9 与 VWAP 交叉（仅已收盘K线）· 交易：XSP 当日到期期权 · 时间均为芝加哥时间（CT）</div></div>
+        <div><h2 id="ppTitle">Paper Trading · 0DTE</h2><div class="sub" id="ppSub">信号：SPY 3 分钟K线 EMA9 与 VWAP 交叉（仅已收盘K线）· 交易：当日到期期权 · 时间均为芝加哥时间（CT）</div></div>
         <div class="ctrls pp-acts">
           <button class="btn primary" id="ppStart">Start Trading</button>
           <button class="btn" id="ppPause">Pause Trading</button>
@@ -295,7 +295,7 @@
     <div class="block">
       <div class="sec-head">
         <div><h2>Trade History</h2><div class="sub">实际成交价（不假设以 ±20% 成交）· 永久保存在本地数据库</div></div>
-        <div class="ctrls"><a class="btn small" href="/api/paper/export.xlsx" download>导出 Excel</a><a class="btn small" href="/api/paper/export.csv" download>导出 CSV</a></div>
+        <div class="ctrls" id="ppExport" hidden><a class="btn small" href="/api/paper/export.xlsx" download>导出 Excel</a><a class="btn small" href="/api/paper/export.csv" download>导出 CSV</a></div>
       </div>
       <div class="panel scroll-x"><table class="grid" id="ppTrades">
         <thead><tr><th>入场时间</th><th>出场时间</th><th>方向</th><th>合约</th><th class="r">入场价</th><th class="r">出场价</th>
@@ -319,7 +319,7 @@
 
     <div class="block">
       <div class="sec-head">
-        <div><h2>Backtesting</h2><div class="sub">SPY 方向信号回测（OpenD 历史 3 分钟K线）+ XSP 录制盘口回放；两者分开标注，SPY 收益不等于期权收益</div></div>
+        <div><h2>Backtesting</h2><div class="sub">SPY 方向信号回测（OpenD 历史 3 分钟K线）+ SPY 期权录制盘口回放；两项分开标注，SPY 收益不等于期权收益</div></div>
         <div class="ctrls"><label>交易日 <input class="input small num-in" type="number" id="ppBtDays" min="5" max="390" value="390"></label>
           <button class="btn primary small" id="ppBtRun">运行回测</button></div>
       </div>

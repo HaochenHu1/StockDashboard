@@ -10,7 +10,8 @@ OfficialSimBroker - the moomoo paper account. Every call passes env="SIMULATE" e
                     this broker, or found in the paper account's order list with this strategy's
                     remark and the expected contract). Verified 2026-12-17: the paper account
                     accepts XSP 0DTE option limit orders; deep OTM contracts are refused by moomoo
-                    with "该订单涉及标的流动性不足，暂不支持下单".
+                    with "该订单涉及标的流动性不足，暂不支持下单". The strategy now trades SPY 0DTE
+                    options, which have NOT been verified on the paper account yet.
                     Official commissions / fees are NOT queried (the gateway has no order_fee_query
                     wrapper), so they are reported as unknown (None), never as 0.
 LocalSimBroker    - local matching on live OpenD quotes for when the paper account cannot be
@@ -20,7 +21,7 @@ LocalSimBroker    - local matching on live OpenD quotes for when the paper accou
                     timestamp (no fills on stale or zero-timestamp quotes).
 
 Remarks: every strategy order carries "paper-vwap-ema9:<trade id>:<leg>" (leg E = entry,
-X<n> = n-th exit attempt). The trade row is written BEFORE the order is sent, so after a
+E2 / E3 = its replacements, X<n> = n-th exit attempt). The trade row is written BEFORE the order is sent, so after a
 crash / lost acknowledgement the order can be found again by its remark (reconciliation).
 """
 from __future__ import annotations
@@ -28,7 +29,7 @@ from __future__ import annotations
 import logging
 import time
 import uuid
-from typing import TYPE_CHECKING, Any
+from typing import TYPE_CHECKING, Any, Callable
 
 from ..gateway.base import OpenDError
 from ..ratelimit import Priority
@@ -97,6 +98,8 @@ class OfficialSimBroker:
         self.orders: dict[str, dict] = {}      # orders owned by this strategy only
         self._listed: list[dict] = []          # last full order list of the paper account
         self._last_poll = 0.0
+        self.list_seq = 0                      # successful order-list reads, and the time of the last one
+        self.list_ts = 0.0
 
     # ------------------------------------------------------------ account
     async def discover(self) -> None:
@@ -158,7 +161,9 @@ class OfficialSimBroker:
         return await self.app.client.position_list(env=SIM_ENV, acc_id=self.acc_id, refresh=True)
 
     # ------------------------------------------------------------- orders
-    async def submit(self, code: str, side: str, qty: int, limit: float, remark: str = REMARK) -> dict:
+    async def submit(self, code: str, side: str, qty: int, limit: float, remark: str = REMARK,
+                     guard: Callable[[], str | None] | None = None) -> dict:
+        """`guard` is asked after the account check, right before sending; a reason refuses the order."""
         if side not in ("BUY", "SELL"):
             raise BrokerError(f"不支持的方向 {side}")
         if not isinstance(qty, int) or qty <= 0:
@@ -168,6 +173,9 @@ class OfficialSimBroker:
         if not owned_remark(remark):
             raise BrokerError("订单备注不属于本策略，拒绝下单")
         acc = await self.verify()
+        why = guard() if guard else None
+        if why:
+            raise BrokerError(why)
         try:
             resp = await self.app.client.place_order(code=code, side=side, qty=qty, price=round(limit, 2),
                                                      env=SIM_ENV, acc_id=acc, remark=remark)
@@ -204,13 +212,14 @@ class OfficialSimBroker:
         except OpenDError as e:
             raise BrokerError(f"查询模拟账户订单失败：{e.msg}") from None
         self._listed = list(rows or [])
+        self.list_seq, self.list_ts = self.list_seq + 1, time.time()
         for r in self._listed:
             self.ingest(r)
         return self._listed
 
-    async def refresh_orders(self, force: bool = False) -> None:
+    async def refresh_orders(self, force: bool = False, max_age: float = 3.2) -> None:
         # paper STOCK_AND_OPTION accounts may not push order updates: poll (order_list_query 10 / 30 s)
-        if self.acc_id is None or (not force and time.monotonic() - self._last_poll < 3.2):
+        if self.acc_id is None or (not force and time.monotonic() - self._last_poll < max_age):
             return
         try:
             await self._list()
@@ -227,15 +236,54 @@ class OfficialSimBroker:
                 self.orders.setdefault(oid, {"_t": time.time()}).update({k: v for k, v in r.items() if v is not None})
         return found
 
-    async def adopt(self, oid: str, code: str) -> bool:
-        """After a restart: accept `oid` only if the paper account lists it with our remark and contract."""
-        rows = await self._list()
-        rec = next((r for r in rows if str(r.get("order_id")) == str(oid)), None)
-        if rec is None or not owned_remark(rec.get("remark")) or (rec.get("code") and rec.get("code") != code):
+    async def adopt(self, oids: list[str], code: str) -> bool:
+        """After a restart: accept the orders only if the paper account lists ALL of them with our remark
+        and contract."""
+        await self.verify()
+        rows = {str(r.get("order_id")): r for r in await self._list()}
+        recs = [rows.get(str(oid)) for oid in oids]
+        if any(r is None or not owned_remark(r.get("remark")) or (r.get("code") and r.get("code") != code)
+               for r in recs):
             return False
-        self.orders[str(oid)] = {"code": code, **{k: v for k, v in rec.items() if v is not None},
-                                 "_t": time.time()}
+        for oid, rec in zip(oids, recs):
+            self.orders[str(oid)] = {"code": code, **{k: v for k, v in rec.items() if v is not None},
+                                     "_t": time.time()}
         return True
+
+    async def confirm_entry(self, trade_id: str, oids: list[str], code: str) -> list[dict]:
+        """Fresh broker state of every entry order of one trade. Raises BrokerError unless the verified paper
+        account lists exactly these entry orders (a missing or an extra one means the state is unknown)."""
+        await self.verify()
+        prefix = remark_for(trade_id, "E")
+        rows = {str(r.get("order_id")): r for r in await self._list()
+                if str(r.get("remark") or "").startswith(prefix) and r.get("trd_env") in (None, "", SIM_ENV)}
+        if set(rows) != {str(o) for o in oids}:
+            raise BrokerError(f"模拟账户中的入场单（{len(rows)} 笔）与记录（{len(oids)} 笔）不一致")
+        if any(not self.owns(o, code) for o in oids):
+            raise BrokerError("入场单的合约或备注与记录不符")
+        return [{"status": r.get("order_status"), "qty": _num(r.get("dealt_qty")),
+                 "price": _num(r.get("dealt_avg_price"))} for r in rows.values()]
+
+    def filled_qty(self, oids: list[str]) -> float:
+        return sum(_num((self.orders.get(str(o)) or {}).get("dealt_qty")) for o in oids)
+
+    # Entry orders of one trade as last seen (cached list + pushes; no request is made here).
+    def _entry_rows(self, trade_id: str) -> dict[str, dict]:
+        prefix = remark_for(trade_id, "E")
+        return {str(r.get("order_id")): r for r in self._listed if str(r.get("remark") or "").startswith(prefix)}
+
+    def entry_bought(self, trade_id: str, oids: list[str]) -> float:
+        return max(self.filled_qty(oids), sum(_num(r.get("dealt_qty")) for r in self._entry_rows(trade_id).values()))
+
+    def entry_oddity(self, trade_id: str, oids: list[str], qty: float) -> str | None:
+        """Why the last order list does not match a held position of `qty` bought with exactly `oids`."""
+        rows = self._entry_rows(trade_id)
+        if set(rows) != {str(o) for o in oids}:
+            return f"订单列表中有 {len(rows)} 笔入场单，记录为 {len(oids)} 笔"
+        if any(r.get("order_status") in OPEN_ST for r in rows.values()):
+            return "已结束的入场单重新显示为未结束"
+        got = sum(_num(r.get("dealt_qty")) for r in rows.values())
+        return None if got == qty else f"入场单合计成交 {got:g} 张，记录为 {qty:g} 张"
 
     async def status(self, oid: str) -> dict:
         if not self.owns(oid):
@@ -262,9 +310,15 @@ class OfficialSimBroker:
             return str(e)
         try:
             await self.app.client.cancel_order(order_id=oid, env=SIM_ENV, acc_id=acc)
-            return None
+            return None      # accepted only: the order counts as cancelled once the order list says so
         except OpenDError as e:
             return e.msg
+        except Exception as e:  # noqa: BLE001 - outcome unknown; the order list decides
+            return str(e) or type(e).__name__
+
+    def poll_soon(self) -> None:
+        """Read the order list on the next status call (used after an ENTRY cancel; exits keep their pace)."""
+        self._last_poll = float("-inf")
 
 
 class LocalSimBroker:
@@ -288,8 +342,9 @@ class LocalSimBroker:
     async def positions(self) -> list[dict]:
         return []
 
-    async def submit(self, code: str, side: str, qty: int, limit: float, remark: str = REMARK) -> dict:
-        reason = self.ready()
+    async def submit(self, code: str, side: str, qty: int, limit: float, remark: str = REMARK,
+                     guard: Callable[[], str | None] | None = None) -> dict:
+        reason = self.ready() or (guard() if guard else None)
         if reason:
             raise BrokerError(reason)
         c = self.cfg_fn()
@@ -340,8 +395,14 @@ class LocalSimBroker:
     async def find_by_remark(self, remark: str) -> list[dict]:
         return [f for f in self.fills.values() if f.get("remark") == remark]
 
-    async def adopt(self, oid: str, code: str) -> bool:
+    async def adopt(self, oids: list[str], code: str) -> bool:
         return True
+
+    def filled_qty(self, oids: list[str]) -> float:
+        return 0.0      # local orders fill at once and are never repriced
+
+    def poll_soon(self) -> None:
+        return None
 
     def ingest(self, rec: dict) -> None:
         return None
