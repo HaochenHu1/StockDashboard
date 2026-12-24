@@ -4,6 +4,7 @@ const $ = (s, el = document) => el.querySelector(s);
 const $$ = (s, el = document) => [...el.querySelectorAll(s)];
 const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 const isNum = (v) => typeof v === "number" && isFinite(v);
+const facts = (a, cls = "") => `<span class="facts ${cls}">${a.filter(Boolean).map((x) => `<span>${x}</span>`).join("")}</span>`;
 const fx = (v, d = 2) => (isNum(v) ? v.toFixed(d) : "—");
 const usd0 = (v) => (isNum(v) ? Math.round(v).toLocaleString("en-US") : "—");
 const MISSING = `<span class="faint">未取得</span>`;
@@ -27,13 +28,9 @@ const CATS = [["filing", "公司公告与监管文件"], ["earnings", "财报与
 const STATUS = { confirmed: ["已证实", "accent", "公司公告或监管文件"], reported: ["媒体报道", "", "可信媒体报道，公司未确认"],
   rumor: ["传闻", "outline", "未经证实的传闻"] };
 const REL = { supplier: "上游供应商", customer: "下游客户", competitor: "直接竞争对手", substitute: "替代技术", partner: "合作伙伴" };
-const IMPACT = { positive: ["利好", "up"], negative: ["利空", "down"], neutral: ["中性", "flat"] };
-const ACT_CLS = { 买入: "up", 卖出: "down", 观望: "flat" };
-const DIR_CLS = { 偏多: "up", 偏空: "down", 方向不明: "flat" };
+const IMPACT = { positive: "利好", negative: "利空", neutral: "中性" };
 const fmtET = new Intl.DateTimeFormat("zh-CN", { timeZone: "America/New_York", month: "2-digit", day: "2-digit", hour: "2-digit", minute: "2-digit", hour12: false });
-const fmtLocal = new Intl.DateTimeFormat("zh-CN", { month: "2-digit", day: "2-digit", hour: "2-digit", minute: "2-digit", hour12: false });
 const whenET = (iso) => { const d = new Date(iso); return isNaN(d) ? "—" : `美东 ${fmtET.format(d)}`; };
-const whenLocal = (iso) => { const d = new Date(iso); return isNaN(d) ? "" : `本地 ${fmtLocal.format(d)}`; };
 const cap = (v) => (!isNum(v) ? null : v >= 1e12 ? `${(v / 1e12).toFixed(2)} 万亿美元` : v >= 1e8 ? `${(v / 1e8).toFixed(1)} 亿美元` : `${usd0(v)} 美元`);
 const signedUsd = (v) => (!isNum(v) ? "—" : `${v > 0 ? "+" : v < 0 ? "−" : ""}${Math.abs(v).toLocaleString("en-US", { maximumFractionDigits: 2 })}`);
 
@@ -72,7 +69,7 @@ export function initAnalysis(c) {
 export function setAnalysisSettings(s) {
   A.settings = s || null;
   if (!s || !s.enabled) return;   // feature switched off (stock_analysis.enabled): no requests at all
-  renderSub();
+  renderMeta();
   if (!A.restored) {
     A.restored = true;
     const last = store.get("anLast", "");
@@ -211,22 +208,13 @@ function setBusy(b) {
 }
 
 // ─────────────────────────────────────────────────────────────── header bits
-function renderSub() {
-  const s = A.settings, el = $("#anSub");
-  if (!el || !s) return;
-  if (s.mode === "mock") {
-    el.innerHTML = `模拟模式：行情、财务与期权链为模拟数据，分析内容为模拟生成，<b>不调用 API</b>。交易方案仍由服务端代码校验`;
-  } else {
-    const key = s.key_present ? "" : ` · <span class="warn-inline">未配置 ANTHROPIC_API_KEY（在 .env 中填写后重启看板）</span>`;
-    el.innerHTML = `行情、财务与期权链来自 moomoo OpenD；新闻由 ${esc(s.model)} 联网检索；交易方案由服务端代码校验 · 今日已用 ${s.used_today}/${s.daily_cap} 次${key}`;
-  }
-}
-
 function renderMeta() {
   const r = A.result, el = $("#anMeta");
-  if (!r) { el.innerHTML = ""; return; }
+  const s = A.settings;
+  const use = !s || s.mode === "mock" ? "" : `${s.key_present ? "" : `<span class="warn-inline">未配置 ANTHROPIC_API_KEY</span>`}<span class="tag">今日 ${s.used_today}/${s.daily_cap} 次</span>`;
+  if (!r) { el.innerHTML = use; return; }
   const cacheTag = r.cached ? `<span class="tag" title="同一代码 ${(A.settings && A.settings.cache_minutes) || 30} 分钟内重复查询直接使用缓存">缓存结果</span>` : "";
-  el.innerHTML = `<div class="an-when"><span>生成于 <b>${esc(whenET(r.generated_at))}</b></span><span class="muted">${esc(whenLocal(r.generated_at))}</span></div>
+  el.innerHTML = `${use}<div class="an-when"><span>生成于 <b>${esc(whenET(r.generated_at))}</b></span></div>
     ${cacheTag}<button class="btn small" id="anRegen" ${A.busy ? "disabled" : ""}>${ICON.refresh}重新生成</button>`;
 }
 
@@ -236,7 +224,7 @@ function renderProgress() {
   el.hidden = false;
   const state = { running: "分析中", done: "已完成", error: "未完成" }[p.state] || "";
   const started = Date.parse(p.started_at) || Date.now();
-  el.innerHTML = `<div class="step-head"><span><b>${esc(p.ticker)}</b> · ${state}</span>
+  el.innerHTML = `<div class="step-head">${facts([`<b>${esc(p.ticker)}</b>`, state])}
       <span class="muted num" ${p.state === "running" ? `data-elapsed="${started}"` : ""}>${p.state === "running" ? elapsed(started) : ""}</span></div>
     <ol class="steps">${p.steps.map((s) => `<li class="step ${esc(s.state)}"><span class="si">${ICON[s.state] || ICON.waiting}</span>
       <span class="sl">${esc(s.label)}</span><span class="sd">${esc(s.detail || "")}</span></li>`).join("")}</ol>
@@ -276,8 +264,8 @@ function conclHTML(r) {
   const warn = (r.validation.warnings || []).map((w) => `<div class="an-warn">${esc(w)}</div>`).join("");
   return `<div class="panel concl">
     <div class="concl-top">
-      <div class="concl-cell"><div class="k">投资动作</div><div class="act ${ACT_CLS[c.action] || ""}">${esc(c.action)}</div></div>
-      <div class="concl-cell"><div class="k">未来 7 个交易日方向</div><div class="dirv ${DIR_CLS[c.direction_7d] || ""}">${esc(c.direction_7d)}</div></div>
+      <div class="concl-cell"><div class="k">投资动作</div><div class="act">${esc(c.action)}</div></div>
+      <div class="concl-cell"><div class="k">未来 7 个交易日方向</div><div class="dirv">${esc(c.direction_7d)}</div></div>
       <div class="concl-cell"><div class="k">财报可信度</div><div class="dirv">${g ? esc(g) : MISSING}</div></div>
     </div>
     <div class="concl-body">
@@ -296,8 +284,8 @@ function companyHTML(r) {
   return `<div class="panel"><div class="kv-grid">
       ${kv("公司", `${esc(co.name || r.name || r.ticker)} <span class="muted">${esc(r.ticker)}</span>`)}
       ${kv("当前价格", isNum(p.value) ? `<span class="num">${fx(p.value)}</span> <span class="muted">美元</span>` : MISSING,
-        `取价时间 ${esc(whenET(p.as_of))} · ${esc(p.source || "")}`)}
-      ${kv("市值", cap(co.market_cap) ? esc(cap(co.market_cap)) : MISSING, "moomoo OpenD 快照")}
+        facts([`取价时间 ${esc(whenET(p.as_of))}`, esc(p.source || "")]))}
+      ${kv("市值", cap(co.market_cap) ? esc(cap(co.market_cap)) : MISSING)}
       ${kv("所属行业", (co.industry || []).length ? esc(co.industry.join("、")) : MISSING,
         (co.concepts || []).length ? `概念：${esc(co.concepts.slice(0, 4).join("、"))}` : "")}
       ${kv("市盈率 TTM", isNum(sn.pe_ttm_ratio) ? fx(sn.pe_ttm_ratio) : MISSING)}
@@ -311,7 +299,7 @@ function fundHTML(a) {
   const rows = f.metrics.map((m) => `<tr><td>${esc(m.name)}</td><td class="r num">${txt(m.value)}</td><td>${txt(m.period)}</td><td class="muted wrap">${txt(m.source)}</td></tr>`).join("");
   return `<div class="panel">
     <div class="grade-row"><div class="grade ${f.earnings_quality_grade ? "g" + f.earnings_quality_grade : ""}">${esc(f.earnings_quality_grade || "—")}</div>
-      <div><div class="k">财报可信度（A 至 D，按应计质量和收入确认风险评定）</div><p>${txt(f.notes)}</p></div></div>
+      <div><div class="k">财报可信度</div><p>${txt(f.notes)}</p></div></div>
     ${rows ? `<div class="scroll-x"><table class="grid"><thead><tr><th>指标</th><th class="r">数值</th><th>期间</th><th>来源</th></tr></thead><tbody>${rows}</tbody></table></div>`
       : `<div class="empty">关键财务指标：未取得</div>`}</div>`;
 }
@@ -352,13 +340,12 @@ function itemHTML(n, withReaction) {
 function newsHTML(a) {
   return CATS.map(([k, label]) => {
     const items = a.news.filter((n) => n.category === k);
-    return `<div class="sec-label an-label">${label}${items.length ? ` · ${items.length}` : ""}</div>
+    return `<div class="sec-label an-label">${label}${items.length ? ` <span class="tag">${items.length}</span>` : ""}</div>
       <div class="panel">${items.length ? items.map((n) => itemHTML(n, true)).join("") : `<div class="empty">未取得</div>`}</div>`;
   }).join("");
 }
 function gossipHTML(a) {
-  return `<p class="note an-note">高管个人言论与私人事件、社交媒体争议、名人合作、员工与公司文化事件、市场传闻</p>
-    <div class="panel">${a.gossip.length ? a.gossip.map((n) => itemHTML(n, false)).join("") : `<div class="empty">未取得</div>`}</div>`;
+  return `<div class="panel">${a.gossip.length ? a.gossip.map((n) => itemHTML(n, false)).join("") : `<div class="empty">未取得</div>`}</div>`;
 }
 
 function relatedHTML(a, r) {
@@ -366,7 +353,7 @@ function relatedHTML(a, r) {
     const im = IMPACT[c.impact] || IMPACT.neutral;
     return `<tr><td><span class="code">${esc(c.ticker || "—")}</span> <span class="muted">${esc(c.name)}</span></td>
       <td>${esc(REL[c.relation] || c.relation)}</td><td class="wrap">${txt(c.evidence)}</td><td class="wrap">${txt(c.recent_event)}</td>
-      <td class="${im[1]}">${im[0]}</td></tr>`;
+      <td>${im}</td></tr>`;
   }).join("");
   const removed = (r.filtered && r.filtered.related_removed) || [];
   return `<div class="panel">${rows ? `<div class="scroll-x"><table class="grid an-rel"><thead><tr><th>公司与代码</th><th>关系类型</th><th>依据</th><th>近期事件</th><th>影响方向</th></tr></thead><tbody>${rows}</tbody></table></div>`
@@ -382,13 +369,11 @@ function plansHTML(r) {
     return `<div class="panel"><div class="an-para"><div class="k">结论为“观望”，不提供交易方案</div>
       ${a.conclusion.reasons.length ? `<ol>${a.conclusion.reasons.map((x) => `<li>${esc(x)}</li>`).join("")}</ol>` : `<p>${MISSING}</p>`}</div></div>`;
   }
-  const rules = v.rules || {};
-  const note = `<p class="note an-note">服务端已用代码校验：期权腿到期日 ≤ ${rules.max_option_days ?? 7} 个自然日（最晚 ${esc(v.latest_allowed_expiry || "—")}）、合约在期权链中、未平仓量 ≥ ${rules.min_open_interest ?? 500} 张、买卖价差 ≤ 中间价的 ${rules.max_spread_pct ?? 10}%；盈亏平衡点、最大收益与亏损、所需资金均按各腿中间价重新计算。</p>`;
   const cards = a.trade_plans.map((p, i) => planCard(p, i)).join("");
   const removed = (v.removed || []).length ? `<div class="panel an-removed"><div class="k">已删除 ${v.removed.length} 个未通过校验的方案</div>
       ${v.removed.map((x) => `<div class="rm"><b>${esc(x.structure)}</b>${x.reasons.map((y) => `<span>${esc(y)}</span>`).join("")}</div>`).join("")}</div>` : "";
   const chainErr = v.chain_error ? `<div class="an-warn">期权链未取得：${esc(v.chain_error)}</div>` : "";
-  return note + chainErr + (cards ? `<div class="plan-grid">${cards}</div>` : `<div class="panel"><div class="empty">没有通过校验的交易方案</div></div>`) + removed;
+  return chainErr + (cards ? `<div class="plan-grid">${cards}</div>` : `<div class="panel"><div class="empty">没有通过校验的交易方案</div></div>`) + removed;
 }
 
 function planCard(p, i) {
@@ -398,19 +383,18 @@ function planCard(p, i) {
   const risks = p.risks.length ? `<ul>${p.risks.map((x) => `<li>${esc(x)}</li>`).join("")}</ul>` : MISSING;
   let body, metrics, calcLabel;
   if (p.type === "option") {
-    const dte = Math.min(...p.legs.map((l) => l.dte));
-    body = `<div class="scroll-x legs-wrap"><table class="mini legs"><thead><tr><th>方向</th><th>行权价</th><th>到期日 · 距到期</th><th>买 / 卖</th><th>中间价</th><th>IV</th><th>未平仓</th></tr></thead><tbody>
+    body = `<div class="scroll-x legs-wrap"><table class="mini legs"><thead><tr><th>方向</th><th>行权价</th><th>到期日</th><th>买 / 卖</th><th>中间价</th><th>IV</th><th>未平仓</th></tr></thead><tbody>
       ${p.legs.map((l) => `<tr><td>${l.side === "buy" ? "买入" : "卖出"} ${l.right === "call" ? "Call" : "Put"}</td><td>${fx(l.strike)}</td>
-        <td title="${esc(l.expiry)}">${esc(l.expiry.slice(5))} · ${l.dte} 天</td><td title="价差为中间价的 ${l.spread_pct}%">${fx(l.bid)} / ${fx(l.ask)}</td>
+        <td title="${esc(l.expiry)}">${facts([esc(l.expiry.slice(5)), `${l.dte} 天`], "in")}</td><td title="价差为中间价的 ${l.spread_pct}%">${fx(l.bid)} / ${fx(l.ask)}</td>
         <td>${fx(l.mid, Math.abs(l.mid * 100 - Math.round(l.mid * 100)) < 1e-6 ? 2 : 3)}</td>
         <td>${isNum(l.iv) ? l.iv.toFixed(1) + "%" : "—"}</td><td>${usd0(l.open_interest)}</td></tr>`).join("")}</tbody></table></div>`;
     const lp = c.limit_price;
     const limit = !isNum(lp) ? "—" : lp >= 0 ? `${fx(lp)} <small>借记（买入组合）</small>` : `${fx(-lp)} <small>贷记（卖出组合）</small>`;
     metrics = `<div class="pm">
-      ${kv("建议限价（每股）", limit, `从中间价开始挂单 · 距到期 ${dte} 天`)}
-      ${kv("盈亏平衡点", c.breakevens && c.breakevens.length ? c.breakevens.map((x) => fx(x)).join("、") : "—", "到期时标的价格")}
-      ${kv("每张最大收益", c.unlimited_profit ? `<span class="up">无上限</span>` : `<span class="up num">${signedUsd(c.max_profit)}</span>`, "美元")}
-      ${kv("每张最大亏损", c.unlimited_loss ? `<span class="down">无上限</span>` : `<span class="down num">${signedUsd(c.max_loss)}</span>`, "美元")}
+      ${kv("建议限价（每股）", limit)}
+      ${kv("盈亏平衡点", c.breakevens && c.breakevens.length ? c.breakevens.map((x) => fx(x)).join("、") : "—")}
+      ${kv("每张最大收益", c.unlimited_profit ? `无上限` : `<span class="up num">${signedUsd(c.max_profit)}</span>`, "美元")}
+      ${kv("每张最大亏损", c.unlimited_loss ? `无上限` : `<span class="down num">${signedUsd(c.max_loss)}</span>`, "美元")}
       ${kv("所需资金或保证金", isNum(c.capital) ? `<span class="num">${usd0(c.capital)}</span> <small>美元 / 张</small>` : "—", esc(c.capital_note || ""))}
     </div>`;
     calcLabel = "张";
@@ -422,8 +406,8 @@ function planCard(p, i) {
       <tr><td>止损价</td><td>${fx(e.stop)}</td></tr><tr><td>目标价</td><td>${fx(e.target)}</td></tr>
       <tr><td>计划持有</td><td>${e.holding_days ? `${e.holding_days} 天` : "—"}</td></tr></tbody></table>`;
     metrics = `<div class="pm">
-      ${kv("建议限价", `${fx(e.low)} – ${fx(e.high)}`, "限价单，在区间内挂单")}
-      ${kv("每股最大亏损", `<span class="down num">−${fx(c.max_loss_per_share)}</span>`, `按 ${fx(c.worst_entry)} 成交、${fx(e.stop)} 止损`)}
+      ${kv("建议限价", `${fx(e.low)} – ${fx(e.high)}`)}
+      ${kv("每股最大亏损", `<span class="down num">−${fx(c.max_loss_per_share)}</span>`)}
       ${kv("每股目标收益", `<span class="up num">+${fx(c.reward_per_share)}</span>`, c.reward_risk ? `收益风险比 ${fx(c.reward_risk)}` : "")}
     </div>`;
     calcLabel = "股";
@@ -449,7 +433,7 @@ function calc(inp) {
   if (!isNum(per) || per <= 0) { out.textContent = "—"; return; }
   if (!inp.value || !isNum(loss) || loss <= 0) { out.innerHTML = `每${unit === "张" ? "张" : "股"}最大亏损 ${fx(per)} 美元`; return; }
   const n = Math.floor(loss / per + 1e-9);
-  out.innerHTML = `可${unit === "张" ? "开" : "买"} <b class="num">${n.toLocaleString("en-US")}</b> ${unit} <span class="muted">= ${usd0(loss)} ÷ ${fx(per)}，向下取整</span>`;
+  out.innerHTML = `可${unit === "张" ? "开" : "买"} <b class="num">${n.toLocaleString("en-US")}</b> ${unit}`;
 }
 
 function watchHTML(a, r) {
@@ -457,7 +441,7 @@ function watchHTML(a, r) {
   const src = a.sources.map((s) => `<li>${s.url ? `<a class="lnk" href="${esc(s.url)}" target="_blank" rel="noopener noreferrer">${esc(s.name)}</a>` : esc(s.name)}
       ${s.accessed_at ? `<span class="muted">访问于 ${esc(whenET(s.accessed_at))}</span>` : ""}</li>`).join("");
   const u = r.usage || {};
-  const foot = r.mode === "mock" ? "模拟模式，未调用模型" : `模型 ${esc(r.model)} · 网络搜索 ${r.searches || 0} 次${r.attempts > 1 ? " · JSON 解析失败后重试 1 次" : ""}${isNum(u.output_tokens) ? ` · 输入 ${usd0(u.input_tokens)} / 输出 ${usd0(u.output_tokens)} tokens` : ""}`;
+  const foot = r.mode === "mock" ? "模拟模式，未调用模型" : facts([`模型 ${esc(r.model)}`, `网络搜索 ${r.searches || 0} 次`, r.attempts > 1 ? "JSON 解析失败后重试 1 次" : "", isNum(u.output_tokens) ? `输入 ${usd0(u.input_tokens)} / 输出 ${usd0(u.output_tokens)} tokens` : ""]);
   return `<div class="sec-label an-label">监控清单</div>
     <div class="panel">${w ? `<table class="grid"><thead><tr><th>指标</th><th>阈值</th></tr></thead><tbody>${w}</tbody></table>` : `<div class="empty">未取得</div>`}</div>
     <div class="sec-label an-label">来源列表</div>

@@ -55,8 +55,8 @@ cd E:\炒股
 
 | 页面 | 功能 |
 |---|---|
-| 状态栏（常驻） | OpenD 连接状态、美股 / 美股期权行情权限、股票与期权订阅额度（已用 / 剩余）、各限频接口当前 30 秒窗口内的调用次数、美东时间与本地时间、交易环境与自动下单状态；最高行情权限被抢占时显示提示和“重新获取最高行情权限”按钮 |
-| 股票 | 输入任意美股代码（moomoo 格式，如 `US.QQQ`）加入自选；每个代码可勾选报价、逐笔、摆盘、1 分 K、5 分 K，勾选立即订阅、取消立即退订；不足 1 分钟的退订会显示剩余秒数并到期自动退订；显示最新价、涨跌额、涨跌幅、最高、最低、成交量、最近一根已完成的 5 分钟 K 线收盘价，以及盘前 / 盘后 / 夜盘价格和时段标签；点击行展开摆盘、逐笔和 K 线 |
+| 状态栏（常驻） | OpenD 连接状态、美股 / 美股期权行情权限、股票与期权订阅额度（已用 / 总数）、当前 30 秒窗口内最繁忙的限频接口（点击查看全部接口）、美东时间、交易环境与自动下单状态；最高行情权限被抢占时显示提示和“重新获取最高行情权限”按钮 |
+| 股票 | 输入任意美股代码（moomoo 格式，如 `US.QQQ`）加入自选；每行平时只显示已订阅的类型，鼠标悬停或键盘聚焦到该行时可勾选报价、逐笔、摆盘、1 分 K、5 分 K，勾选立即订阅、取消立即退订；不足 1 分钟的退订会显示剩余秒数并到期自动退订；显示最新价、涨跌额、涨跌幅、最高、最低、成交量、最近一根已完成的 5 分钟 K 线收盘价，以及盘前 / 盘后 / 夜盘价格和时段标签；点击行展开摆盘、逐笔和 K 线 |
 | 期权 | 输入标的后加载到期日，可多选；每个到期日显示 T 型报价表（中间为行权价，左看涨、右看跌，含买价、卖价、中间价、最新、成交量、未平仓、隐含波动率与希腊值），高亮最接近标的价格的行权价，可设置上下各 N 档；每个到期日可选“快照轮询”（不占额度，默认 5 秒，最快 1 秒）或“订阅”（占用期权额度）；点击合约旁的 + 固定到“期权自选” |
 | 市场 | 基准 ETF 行情条（默认 SPY、QQQ、TQQQ、DIA、SOXX，可编辑）；① 板块涨跌：涨幅、跌幅各前 5，点击展开成分股；② 资金流向：净流入、净流出各前 10；③ 板块领涨：领涨股涨幅最大的 5 个板块（只统计达到规模门槛的股票），附 24 小时内的催化新闻；④ 重要新闻：时间线（每条只标注 高 / 中 / 低）、未来 7 天财报、按标的 / 重要性 / 来源筛选。只显示美股相关资讯。各列表条数可在 `config.yaml` 的 `market.top_n_sectors` / `top_n_flows` / `top_n_leaders` 中修改。高重要性新闻到达时弹出桌面通知、播放提示音，并在“市场”标签上显示计数 |
 | 个股分析（默认关闭） | 默认隐藏，接口返回 404；在 `config.yaml` 中设 `stock_analysis.enabled: true` 并重启看板后启用。输入代码或公司名（带候选列表），回车或点击“生成分析”：分步显示进度（获取行情、获取期权链、检索新闻、生成分析、校验交易方案），结果按结论、公司概览、基本面与财报质量、估值与预期差、新闻（按 5 类分组）、花边新闻、关联公司、交易方案、监控清单与来源分区显示，每个分区可折叠。交易方案由服务端代码校验并重算盈亏，卡片底部按“可承受亏损 ÷ 每张最大亏损”计算张数。同一代码 30 分钟内直接使用缓存。详见第 11 节 |
@@ -157,7 +157,7 @@ cd E:\炒股
 - 每个美东自然日最多分析 50 次（`stock_analysis.daily_cap`）。一次分析通常需要 1 至 4 分钟，费用取决于搜索次数和输出长度，页面底部显示本次的 token 用量。
 - 所有参数在 `config.yaml` 的 `stock_analysis` 中。
 
-**市场热力图**：使用 TradingView 官方嵌入组件（不是 iframe 嵌入 tradingview.com 页面），切换到该 tab 时创建组件，离开时清空容器，所以来回切换不会出现两个热力图。`colorTheme` 跟随看板当前的深浅色（看板目前只有浅色，所以是 `light`；以后加入深色模式时会自动切换并重新加载组件）。需要能访问 `s3.tradingview.com`。
+**市场热力图**：使用 TradingView 官方嵌入组件（不是 iframe 嵌入 tradingview.com 页面），切换到该 tab 时创建组件，离开时清空容器，所以来回切换不会出现两个热力图。`colorTheme` 跟随看板当前的深浅色（默认深色，对应 `dark`；用导航栏的太阳图标切换到浅色时，会自动用 `light` 重新加载组件）。需要能访问 `s3.tradingview.com`。
 
 ### 12. Paper Trading（SPY 0DTE 模拟交易）
 
@@ -284,17 +284,20 @@ Checked against Moomoo API Doc v10.12, the SDK source of `moomoo-api` 10.12.7208
 | US stocks only (user request) | sectors, flows and leaders must not include China stocks | moomoo has no country field; its China plates (热门中概股, China's Terrific, 内地教育股) cover ~46 codes and include Taiwan's TSM / UMC / ASX. EDGAR full-text search (`efts.sec.gov/LATEST/search-index`) filters by business location code (F4 mainland China, K3 Hong Kong, F5 Taiwan), **but filings from 2026 often carry only the city** ("Beijing"), and single pages sometimes answer HTTP 500 | China set = moomoo China plates + SEC registrants based in mainland China / Hong Kong / Macau (coded 20-F / 10-K of the last 36 months, plus recent 20-F matched by place name; ~30 requests per week through the shared SEC limiter, retried with backoff, partial results merged with the previous list) + `exclude_codes`; Taiwan-based companies and `keep_codes` stay in. China-themed and mostly-China plates are hidden; other plates with China stocks are recomputed from US constituents (method `us_only`) |
 | Unquotable codes | — | one OTC code ("暂不提供美股 OTC 市场行情 AAGC") fails the whole snapshot batch | the named code (or, if none is named, found by bisection) is dropped, remembered in `unsupported_codes.json` and skipped everywhere |
 
-## Design (Apple Liquid Glass skill)
+## Design
 
-The UI follows `design/apple_liquid_glass/` (MIT, LICENSE kept): `tokens.css` is served unchanged as `/static/tokens.css` and every color, radius, shadow and spacing value references it; unified white panels with hairline dividers for every table; glass only on the sticky nav (scroll-edge hairline), toasts and modal sheets; sheets materialize (blur + scale + opacity) with `--ease-spring`, same-path exit, origin anchored to the trigger, and all three `prefers-reduced-*` / `prefers-contrast` queries; system font stack incl. PingFang; Lucide line icons from `icons.md` only where they name an action.
+The dashboard has a **dark default theme** and a **light theme**. The sun button in the nav sets `data-theme` on `<html>` and stores the choice in `localStorage` (`theme`); without a stored choice the page is dark. Charts read their colors from the CSS variables and update on a switch, and the TradingView heatmap reloads with the matching `colorTheme`.
 
-Project-specific overrides (as requested):
+Layout, radius, spacing and motion follow `design/apple_liquid_glass/` (MIT, LICENSE kept). Its `tokens.css` is served unchanged as `/static/tokens.css`, but it is light only, so both color sets are defined at the top of `frontend/app.css` and override it: cool blue-tinted neutrals in dark, Apple system light values in light. Sibling items sit on one solid panel with hairline dividers. Glass appears only on layers that overlap content: the sticky nav, popovers, toasts and modal sheets. All three `prefers-reduced-*` / `prefers-contrast` queries are supported.
 
-1. **Price direction colors** are an explicit exception to the grayscale rule: green = up, red = down, only on change, % change and P&L. Everything else is grayscale plus the single blue accent (the emergency stop is a black pill, form errors are dark text, not red).
-2. **Wider container**: the monitor views use `max-width: 1440px` instead of 1080 px; tables still sit on the unified white panel.
-3. **All numbers use `tabular-nums`.**
-4. Consciously waived from `checklist.md`: dense desktop tables use 26–36 px controls instead of 44 px touch targets; long-body line-height 1.85 does not apply (no long prose).
-5. **Option chain colors**: call columns have a green tint and put columns a red tint, stronger when in the money (call: strike < underlying; put: strike > underlying). The largest 未平仓 on each side among the displayed rows is yellow, bold and labelled 最大, with ties all marked. The strike column stays neutral, and the ATM row overlay and rules are drawn above the tints. A one-line legend sits above each chain. All of these colors are the `--chain-*` variables at the top of `frontend/app.css`. They are light theme only, because the dashboard has no dark theme.
+Project-specific overrides:
+
+1. **Direction colors**: `--up` (green) and `--down` (red) appear only on change and P&L values, on the chart marks and P&L bar that draw them, and `--down` on error text. Labels, chips and backgrounds do not use them; the option chain is the one exception.
+2. **Few filled controls**: at most one filled accent button per view. The emergency stop uses `--destructive`. In the light theme, buttons use `--accent-fill` (`#1E6EF4`) because white text on `#0088FF` is only 3.5:1.
+3. **No separator dots and no captions under headings**: facts on one line are spaced 12px apart (`.facts`), and a qualifier next to a title is a `.tag`.
+4. **Text**: nothing below 12px; table body 14px; section headings 22px. `--text-3` is for placeholders and disabled text only. All numbers use `tabular-nums`.
+5. **Wider container**: `max-width: 1440px` instead of 1080px. Dense desktop tables use 26–36px controls instead of 44px touch targets.
+6. **Option chain colors**: call columns have a green tint and put columns a red tint, stronger when in the money (call: strike < underlying; put: strike > underlying). The largest 未平仓 on each side among the displayed rows is yellow, bold and labelled 最大, with ties all marked. The strike column stays neutral, and the ATM row overlay and rules are drawn above the tints. All of these are the `--chain-*` variables, defined for both themes.
 
 ## Acceptance status
 
