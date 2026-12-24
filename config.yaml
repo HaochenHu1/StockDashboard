@@ -98,10 +98,6 @@ options:
       expirations: []
     - code: US.BE
       expirations: []
-    - code: US.INTC
-      expirations: []
-    - code: US.MU
-      expirations: []
   pinned: []
 
 # Alert rules. The UI rewrites this list when rules change (comments inside the list are not kept).
